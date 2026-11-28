@@ -5,6 +5,10 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
 
+// Public URL fallback for builds that do not inject SUPABASE_URL. The service role key is never
+// hardcoded and must always come from the server environment.
+const FALLBACK_SUPABASE_URL = "https://zyajapswfekdicivcbei.supabase.co";
+
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
 }
@@ -33,7 +37,7 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 function createSupabaseAdminClient() {
-  const SUPABASE_URL = process.env["SUPABASE_URL"];
+  const SUPABASE_URL = process.env["SUPABASE_URL"] || FALLBACK_SUPABASE_URL;
   const SUPABASE_SERVICE_ROLE_KEY = process.env["SUPABASE_SERVICE_ROLE_KEY"];
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
