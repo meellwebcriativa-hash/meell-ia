@@ -792,6 +792,57 @@ export type Database = {
           },
         ];
       };
+      public_chat_links: {
+        Row: {
+          ad_name: string;
+          campaign_name: string;
+          created_at: string;
+          expires_at: string | null;
+          flow_name: string;
+          id: string;
+          is_active: boolean;
+          label: string;
+          last_used_at: string | null;
+          max_uses: number | null;
+          revoked_at: string | null;
+          token_hash: string;
+          uses_count: number;
+          user_id: string;
+        };
+        Insert: {
+          ad_name?: string;
+          campaign_name?: string;
+          created_at?: string;
+          expires_at?: string | null;
+          flow_name?: string;
+          id?: string;
+          is_active?: boolean;
+          label?: string;
+          last_used_at?: string | null;
+          max_uses?: number | null;
+          revoked_at?: string | null;
+          token_hash: string;
+          uses_count?: number;
+          user_id: string;
+        };
+        Update: {
+          ad_name?: string;
+          campaign_name?: string;
+          created_at?: string;
+          expires_at?: string | null;
+          flow_name?: string;
+          id?: string;
+          is_active?: boolean;
+          label?: string;
+          last_used_at?: string | null;
+          max_uses?: number | null;
+          revoked_at?: string | null;
+          token_hash?: string;
+          uses_count?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       whatsapp_connection_logs: {
         Row: {
           created_at: string;

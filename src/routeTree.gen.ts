@@ -24,6 +24,9 @@ import { Route as AuthenticatedProdutosRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedScriptsRouteImport } from './routes/_authenticated/scripts'
 import { Route as AuthenticatedVendasRouteImport } from './routes/_authenticated/vendas'
 import { Route as AuthenticatedWhatsappRouteImport } from './routes/_authenticated/whatsapp'
+import { Route as ChatTokenRouteImport } from './routes/chat/$token'
+import { Route as ApiPublicChatMessageRouteImport } from './routes/api/public/chat/message'
+import { Route as ApiPublicChatStartRouteImport } from './routes/api/public/chat/start'
 import { Route as ApiPublicFollowupsRunRouteImport } from './routes/api/public/followups/run'
 import { Route as ApiPublicPixWebhookRouteImport } from './routes/api/public/pix/webhook'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp/webhook'
@@ -106,6 +109,21 @@ const AuthenticatedWhatsappRoute = AuthenticatedWhatsappRouteImport.update({
   path: '/whatsapp',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ChatTokenRoute = ChatTokenRouteImport.update({
+  id: '/chat/$token',
+  path: '/chat/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicChatMessageRoute = ApiPublicChatMessageRouteImport.update({
+  id: '/api/public/chat/message',
+  path: '/api/public/chat/message',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicChatStartRoute = ApiPublicChatStartRouteImport.update({
+  id: '/api/public/chat/start',
+  path: '/api/public/chat/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFollowupsRunRoute = ApiPublicFollowupsRunRouteImport.update({
   id: '/api/public/followups/run',
   path: '/api/public/followups/run',
@@ -138,6 +156,9 @@ export interface FileRoutesByFullPath {
   '/scripts': typeof AuthenticatedScriptsRoute
   '/vendas': typeof AuthenticatedVendasRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
+  '/chat/$token': typeof ChatTokenRoute
+  '/api/public/chat/message': typeof ApiPublicChatMessageRoute
+  '/api/public/chat/start': typeof ApiPublicChatStartRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
   '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
@@ -157,6 +178,9 @@ export interface FileRoutesByTo {
   '/scripts': typeof AuthenticatedScriptsRoute
   '/vendas': typeof AuthenticatedVendasRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
+  '/chat/$token': typeof ChatTokenRoute
+  '/api/public/chat/message': typeof ApiPublicChatMessageRoute
+  '/api/public/chat/start': typeof ApiPublicChatStartRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
   '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
@@ -178,6 +202,9 @@ export interface FileRoutesById {
   '/_authenticated/scripts': typeof AuthenticatedScriptsRoute
   '/_authenticated/vendas': typeof AuthenticatedVendasRoute
   '/_authenticated/whatsapp': typeof AuthenticatedWhatsappRoute
+  '/chat/$token': typeof ChatTokenRoute
+  '/api/public/chat/message': typeof ApiPublicChatMessageRoute
+  '/api/public/chat/start': typeof ApiPublicChatStartRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
   '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
@@ -199,6 +226,9 @@ export interface FileRouteTypes {
     | '/scripts'
     | '/vendas'
     | '/whatsapp'
+    | '/chat/$token'
+    | '/api/public/chat/message'
+    | '/api/public/chat/start'
     | '/api/public/followups/run'
     | '/api/public/pix/webhook'
     | '/api/public/whatsapp/webhook'
@@ -218,6 +248,9 @@ export interface FileRouteTypes {
     | '/scripts'
     | '/vendas'
     | '/whatsapp'
+    | '/chat/$token'
+    | '/api/public/chat/message'
+    | '/api/public/chat/start'
     | '/api/public/followups/run'
     | '/api/public/pix/webhook'
     | '/api/public/whatsapp/webhook'
@@ -238,6 +271,9 @@ export interface FileRouteTypes {
     | '/_authenticated/scripts'
     | '/_authenticated/vendas'
     | '/_authenticated/whatsapp'
+    | '/chat/$token'
+    | '/api/public/chat/message'
+    | '/api/public/chat/start'
     | '/api/public/followups/run'
     | '/api/public/pix/webhook'
     | '/api/public/whatsapp/webhook'
@@ -248,6 +284,9 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ChatTokenRoute: typeof ChatTokenRoute
+  ApiPublicChatMessageRoute: typeof ApiPublicChatMessageRoute
+  ApiPublicChatStartRoute: typeof ApiPublicChatStartRoute
   ApiPublicFollowupsRunRoute: typeof ApiPublicFollowupsRunRoute
   ApiPublicPixWebhookRoute: typeof ApiPublicPixWebhookRoute
   ApiPublicWhatsappWebhookRoute: typeof ApiPublicWhatsappWebhookRoute
@@ -360,6 +399,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWhatsappRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/chat/$token': {
+      id: '/chat/$token'
+      path: '/chat/$token'
+      fullPath: '/chat/$token'
+      preLoaderRoute: typeof ChatTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/chat/message': {
+      id: '/api/public/chat/message'
+      path: '/api/public/chat/message'
+      fullPath: '/api/public/chat/message'
+      preLoaderRoute: typeof ApiPublicChatMessageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/chat/start': {
+      id: '/api/public/chat/start'
+      path: '/api/public/chat/start'
+      fullPath: '/api/public/chat/start'
+      preLoaderRoute: typeof ApiPublicChatStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/followups/run': {
       id: '/api/public/followups/run'
       path: '/api/public/followups/run'
@@ -420,6 +480,9 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ChatTokenRoute: ChatTokenRoute,
+  ApiPublicChatMessageRoute: ApiPublicChatMessageRoute,
+  ApiPublicChatStartRoute: ApiPublicChatStartRoute,
   ApiPublicFollowupsRunRoute: ApiPublicFollowupsRunRoute,
   ApiPublicPixWebhookRoute: ApiPublicPixWebhookRoute,
   ApiPublicWhatsappWebhookRoute: ApiPublicWhatsappWebhookRoute,
