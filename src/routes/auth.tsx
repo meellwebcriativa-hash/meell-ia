@@ -9,10 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
-import { LovableSignInButton } from "@/components/auth/LovableSignInButton";
 import { OFFICIAL_MASCOT_AVATAR_URL, OFFICIAL_MASCOT_HERO_URL } from "@/lib/mascot";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 
 const authSearchSchema = z.object({
   redirect: z.string().optional(),
@@ -52,6 +50,14 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.includes("error=")) {
+      const params = new URLSearchParams(hash.replace(/^#/, ""));
+      const description = params.get("error_description");
+      toast.error(description ? decodeURIComponent(description) : "Não foi possível entrar com o Google.");
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
         const stored = sessionStorage.getItem("meell_post_auth_redirect");
@@ -60,6 +66,19 @@ function AuthPage() {
       }
     });
   }, [navigate, targetPath]);
+
+  async function handleGoogleLogin() {
+    setBusy(true);
+    sessionStorage.setItem("meell_post_auth_redirect", targetPath);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth` },
+    });
+    if (error) {
+      setBusy(false);
+      toast.error(error.message || "Não foi possível entrar com o Google.");
+    }
+  }
 
   async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -135,22 +154,6 @@ function AuthPage() {
     setTab("login");
   }
 
-  async function handleSocial(provider: "google" | "lovable") {
-    setBusy(true);
-    sessionStorage.setItem("meell_post_auth_redirect", targetPath);
-    const result = await lovable.auth.signInWithOAuth(provider, {
-      redirect_uri: `${window.location.origin}/auth`,
-    });
-    if (result.error) {
-      setBusy(false);
-      toast.error(result.error.message || "Falha ao entrar com provedor social.");
-      return;
-    }
-    if (result.redirected) return;
-    setBusy(false);
-    navigate({ to: targetPath, replace: true });
-  }
-
   return (
     <div className="grid min-h-screen bg-background lg:grid-cols-12">
       <div className="relative hidden flex-col justify-between overflow-hidden bg-brand-lilac/50 p-10 lg:col-span-6 lg:flex">
@@ -221,12 +224,9 @@ function AuthPage() {
               </TabsList>
 
               <TabsContent value="login" className="space-y-4">
-                <div className="space-y-2.5">
-                  <GoogleSignInButton onClick={() => handleSocial("google")} disabled={busy} />
-                  <LovableSignInButton onClick={() => handleSocial("lovable")} disabled={busy} />
-                </div>
+                <GoogleSignInButton onClick={handleGoogleLogin} disabled={busy} />
 
-                <div className="relative my-4 flex items-center">
+                <div className="relative flex items-center">
                   <div className="flex-1 border-t" />
                   <span className="px-3 text-xs text-muted-foreground">ou com e-mail</span>
                   <div className="flex-1 border-t" />
@@ -284,12 +284,9 @@ function AuthPage() {
               </TabsContent>
 
               <TabsContent value="signup" className="space-y-4">
-                <div className="space-y-2.5">
-                  <GoogleSignInButton onClick={() => handleSocial("google")} disabled={busy} />
-                  <LovableSignInButton onClick={() => handleSocial("lovable")} disabled={busy} />
-                </div>
+                <GoogleSignInButton onClick={handleGoogleLogin} disabled={busy} />
 
-                <div className="relative my-4 flex items-center">
+                <div className="relative flex items-center">
                   <div className="flex-1 border-t" />
                   <span className="px-3 text-xs text-muted-foreground">ou cadastre com e-mail</span>
                   <div className="flex-1 border-t" />
