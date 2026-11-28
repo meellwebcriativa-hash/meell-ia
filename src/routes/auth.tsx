@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { OFFICIAL_MASCOT_AVATAR_URL, OFFICIAL_MASCOT_HERO_URL } from "@/lib/mascot";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -23,7 +22,7 @@ function safeRedirectPath(raw: string | undefined): string {
   return raw;
 }
 
-// Login page: email/password and Google OAuth via Supabase.
+// Login page: email/password only.
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => authSearchSchema.parse(search),
   head: () => ({
@@ -51,35 +50,12 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const hash = window.location.hash;
-    if (hash.includes("error=")) {
-      const params = new URLSearchParams(hash.replace(/^#/, ""));
-      const description = params.get("error_description");
-      toast.error(description ? decodeURIComponent(description) : "Não foi possível entrar com o Google.");
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
-
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
-        const stored = sessionStorage.getItem("meell_post_auth_redirect");
-        if (stored) sessionStorage.removeItem("meell_post_auth_redirect");
-        navigate({ to: safeRedirectPath(stored ?? targetPath), replace: true });
+        navigate({ to: targetPath, replace: true });
       }
     });
   }, [navigate, targetPath]);
-
-  async function handleGoogleLogin() {
-    setBusy(true);
-    sessionStorage.setItem("meell_post_auth_redirect", targetPath);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth` },
-    });
-    if (error) {
-      setBusy(false);
-      toast.error(error.message || "Não foi possível entrar com o Google.");
-    }
-  }
 
   async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -225,14 +201,6 @@ function AuthPage() {
               </TabsList>
 
               <TabsContent value="login" className="space-y-4">
-                <GoogleSignInButton onClick={handleGoogleLogin} disabled={busy} />
-
-                <div className="relative flex items-center">
-                  <div className="flex-1 border-t" />
-                  <span className="px-3 text-xs text-muted-foreground">ou com e-mail</span>
-                  <div className="flex-1 border-t" />
-                </div>
-
                 <form onSubmit={handleEmailLogin} className="space-y-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="login-email">E-mail</Label>
@@ -285,14 +253,6 @@ function AuthPage() {
               </TabsContent>
 
               <TabsContent value="signup" className="space-y-4">
-                <GoogleSignInButton onClick={handleGoogleLogin} disabled={busy} />
-
-                <div className="relative flex items-center">
-                  <div className="flex-1 border-t" />
-                  <span className="px-3 text-xs text-muted-foreground">ou cadastre com e-mail</span>
-                  <div className="flex-1 border-t" />
-                </div>
-
                 <form onSubmit={handleEmailSignup} className="space-y-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="signup-name">Seu nome</Label>
