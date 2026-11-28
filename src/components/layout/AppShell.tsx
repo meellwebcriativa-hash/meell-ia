@@ -3,6 +3,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard,
+  CircleDollarSign,
   MessageSquareText,
   QrCode,
   ScrollText,
@@ -37,12 +38,14 @@ import { getSignedMediaUrl } from "@/lib/storage";
 import { resolveMascotUrl } from "@/lib/mascot";
 import { MascotProvider } from "./MascotContext";
 import { MascotWidget } from "./MascotWidget";
+import { SaleNotifier } from "./SaleNotifier";
 
 const NAV_GROUPS = [
   {
     label: "Operação",
     items: [
       { title: "Dashboard", to: "/dashboard" as const, icon: LayoutDashboard },
+      { title: "Vendas Confirmadas", to: "/vendas" as const, icon: CircleDollarSign },
       { title: "Central de Atendimento", to: "/atendimento" as const, icon: MessageSquareText },
     ],
   },
@@ -231,6 +234,11 @@ export function AppShell({ userId, userEmail, children }: AppShellProps) {
                 </span>
               </div>
               <div className="flex items-center gap-2">
+                <SaleNotifier
+                  userId={userId}
+                  soundEnabled={profileData?.profile?.sale_sound_enabled ?? true}
+                  volume={profileData?.profile?.sale_sound_volume ?? 70}
+                />
                 <Badge
                   variant="secondary"
                   className="gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium"

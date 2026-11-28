@@ -8,6 +8,7 @@ import {
   type InboundWhatsAppMessage,
 } from "@/modules/whatsapp/cloud-api";
 import { deliverPixCardViaWhatsApp } from "@/modules/pix/server";
+import { processIncomingReceipt } from "@/modules/receipts/pipeline.server";
 
 /**
  * Webhook real do WhatsApp Business Cloud API.
@@ -110,17 +111,23 @@ async function handleIncoming(
   const mediaLabel = MEDIA_LABELS[message.type];
   const content = message.text || (mediaLabel ? `[${mediaLabel} recebido]` : `[${message.type}]`);
 
-  const { error: insertError } = await supabase.from("messages").insert({
-    conversation_id: conversationId,
-    user_id: userId,
-    sender_type: "customer",
-    content,
-    media_type: mediaLabel ? message.type : "text",
-    media_path: message.mediaId ?? null,
-    media_name: message.mediaName ?? null,
-    delivery_status: "delivered",
-  });
-  if (insertError) throw new Error(`Falha ao gravar mensagem: ${insertError.message}`);
+  const { data: insertedMessage, error: insertError } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: conversationId,
+      user_id: userId,
+      sender_type: "customer",
+      content,
+      media_type: mediaLabel ? message.type : "text",
+      media_path: message.mediaId ?? null,
+      media_name: message.mediaName ?? null,
+      delivery_status: "delivered",
+    })
+    .select("id")
+    .single();
+  if (insertError || !insertedMessage) {
+    throw new Error(`Falha ao gravar mensagem: ${insertError?.message ?? "desconhecido"}`);
+  }
 
   await supabase
     .from("conversations")
@@ -134,6 +141,29 @@ async function handleIncoming(
     .eq("user_id", userId);
 
   if (profileRes.data?.ai_enabled === false) return;
+
+  if ((message.type === "image" || message.type === "document") && message.mediaId) {
+    const receipt = await processIncomingReceipt(supabase, {
+      userId,
+      conversationId,
+      messageId: insertedMessage.id,
+      mediaId: message.mediaId,
+      fileName: message.mediaName ?? undefined,
+      credentials: creds,
+      customerPhone: message.userPhone,
+      channel: "whatsapp",
+    });
+    if (receipt.processed || receipt.reason?.includes("cobrança PIX pendente") === false) {
+      await logEvent(
+        supabase,
+        userId,
+        receipt.processed ? "pix_receipt_processed" : "pix_receipt_skipped",
+        receipt.processed ? "success" : "info",
+        `Comprovante: ${receipt.status ?? receipt.reason ?? "sem cobrança pendente"}`,
+      );
+      return;
+    }
+  }
 
   const { generateAndStoreMeellReply } = await import("@/modules/ai/engine.core.server");
   let reply: Awaited<ReturnType<typeof generateAndStoreMeellReply>>;

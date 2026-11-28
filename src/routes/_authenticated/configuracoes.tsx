@@ -8,11 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignedMediaUrl, uploadUserMedia } from "@/lib/storage";
 import { AI_PROVIDER_CATALOG } from "@/modules/ai/types";
 import { resolveMascotUrl } from "@/lib/mascot";
+import { SaleSoundTestButton } from "@/components/layout/SaleNotifier";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   head: () => ({
@@ -34,6 +36,8 @@ interface ProfileForm {
   notify_new_message: boolean;
   notify_sale_closed: boolean;
   notify_human_handoff: boolean;
+  sale_sound_enabled: boolean;
+  sale_sound_volume: number;
   working_hours_enabled: boolean;
   working_hours_start: string;
   working_hours_end: string;
@@ -73,6 +77,8 @@ function SettingsPage() {
       notify_new_message: profile.notify_new_message,
       notify_sale_closed: profile.notify_sale_closed,
       notify_human_handoff: profile.notify_human_handoff,
+      sale_sound_enabled: profile.sale_sound_enabled ?? true,
+      sale_sound_volume: profile.sale_sound_volume ?? 70,
       working_hours_enabled: profile.working_hours_enabled,
       working_hours_start: profile.working_hours_start,
       working_hours_end: profile.working_hours_end,
@@ -282,6 +288,39 @@ function SettingsPage() {
                 />
               </div>
             ))}
+            <div className="space-y-3 rounded-xl border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <Label>Som de venda confirmada</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Toca apenas quando uma venda for realmente confirmada.
+                  </p>
+                </div>
+                <Switch
+                  checked={form.sale_sound_enabled}
+                  onCheckedChange={(v) => setForm({ ...form, sale_sound_enabled: v })}
+                />
+              </div>
+              {form.sale_sound_enabled && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Volume</span>
+                    <span>{form.sale_sound_volume}%</span>
+                  </div>
+                  <Slider
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={[form.sale_sound_volume]}
+                    onValueChange={([volume]) =>
+                      setForm({ ...form, sale_sound_volume: volume ?? form.sale_sound_volume })
+                    }
+                    aria-label="Volume do som de venda"
+                  />
+                  <SaleSoundTestButton volume={form.sale_sound_volume} />
+                </div>
+              )}
+            </div>
             {form.working_hours_enabled && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">

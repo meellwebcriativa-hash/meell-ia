@@ -17,6 +17,7 @@ import {
   type PixStatus,
 } from "./pix";
 import { createGatewayPixCharge, pixGatewayProviderName } from "./gateway.server";
+import { registerConfirmedSale } from "@/modules/sales/sales.server";
 import {
   getWhatsAppCredentials,
   sendWhatsAppMessage,
@@ -417,6 +418,18 @@ export async function updatePixChargeStatus(
         delivery_status: "delivered",
       });
     }
+
+    await supabase
+      .from("pix_charges")
+      .update({ receipt_status: "confirmed", confirmed_by: input.source })
+      .eq("id", charge.id)
+      .eq("user_id", charge.user_id);
+
+    await registerConfirmedSale(
+      supabase,
+      { ...charge, status: "paid", paid_at: paidAt, confirmation_source: input.source },
+      input.source,
+    );
   }
 
   return { updated: true, status: input.status };

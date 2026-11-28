@@ -44,6 +44,7 @@ import { CONVERSATION_STATUS_LABELS, FUNNEL_STAGE_LABELS } from "@/modules/ai/ty
 import { sendOperatorMessageFn } from "@/modules/messaging/send.functions";
 import { createPixChargeFn } from "@/modules/pix/pix.functions";
 import { PixCard } from "@/components/pix/PixCard";
+import { PixReceiptCard } from "@/components/receipts/PixReceiptCard";
 import { useMascotContext } from "@/components/layout/MascotContext";
 
 export const Route = createFileRoute("/_authenticated/atendimento")({
@@ -267,6 +268,15 @@ function InboxPage() {
     user.id,
     queryClient,
   ]);
+
+  useEffect(() => {
+    const requested = sessionStorage.getItem("meell_open_conversation");
+    if (!requested || conversations.length === 0) return;
+    sessionStorage.removeItem("meell_open_conversation");
+    if (conversations.some((conversation) => conversation.id === requested)) {
+      setSelectedId(requested);
+    }
+  }, [conversations]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -1115,6 +1125,9 @@ function MessageContent({ message }: { message: MessageRow }) {
   const url = message.signedUrl;
   if (message.media_type === "pix") {
     return <PixCard content={message.content} />;
+  }
+  if (message.media_type === "pix_receipt") {
+    return <PixReceiptCard content={message.content} />;
   }
   if (message.media_type === "pix_status") {
     return (

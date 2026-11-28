@@ -43,6 +43,48 @@ function graphUrl(creds: WhatsAppCredentials, path: string): string {
   return `https://graph.facebook.com/${creds.apiVersion ?? DEFAULT_WHATSAPP_API_VERSION}/${path.replace(/^\/+/, "")}`;
 }
 
+export interface WhatsAppMediaDownload {
+  bytes: Uint8Array;
+  mimeType: string;
+  fileName: string;
+}
+
+/** Baixa mídia recebida pela Cloud API para análise privada no servidor. */
+export async function downloadWhatsAppMedia(
+  creds: WhatsAppCredentials,
+  mediaId: string,
+): Promise<WhatsAppMediaDownload> {
+  const metadataResponse = await fetch(
+    graphUrl(creds, `${encodeURIComponent(mediaId)}?fields=url,mime_type,filename`),
+    { headers: { Authorization: `Bearer ${creds.accessToken}` } },
+  );
+  if (!metadataResponse.ok) {
+    throw new Error(`Falha ao ler mídia da WhatsApp API (HTTP ${metadataResponse.status}).`);
+  }
+  const metadata = (await metadataResponse.json()) as {
+    url?: string;
+    mime_type?: string;
+    filename?: string;
+  };
+  if (!metadata.url) throw new Error("A WhatsApp API não devolveu URL para a mídia.");
+
+  const mediaResponse = await fetch(metadata.url, {
+    headers: { Authorization: `Bearer ${creds.accessToken}` },
+  });
+  if (!mediaResponse.ok) {
+    throw new Error(`Falha ao baixar mídia da WhatsApp API (HTTP ${mediaResponse.status}).`);
+  }
+  const bytes = new Uint8Array(await mediaResponse.arrayBuffer());
+  if (bytes.byteLength > 25 * 1024 * 1024) {
+    throw new Error("Comprovante muito grande (limite de 25 MB).");
+  }
+  return {
+    bytes,
+    mimeType: metadata.mime_type ?? "application/octet-stream",
+    fileName: metadata.filename ?? mediaId,
+  };
+}
+
 /** Verificação HMAC exigida pela Meta para autenticar o POST do webhook (fail-closed). */
 export async function verifyWebhookSignatureAsync(
   rawBody: string,

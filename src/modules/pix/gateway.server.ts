@@ -118,6 +118,51 @@ export async function createGatewayPixCharge(
   };
 }
 
+export interface GatewayChargeVerification {
+  configured: boolean;
+  status: string | null;
+  paid: boolean;
+  reference: string;
+}
+
+/**
+ * Consulta o status real da cobrança no gateway. É esta checagem financeira —
+ * e não a imagem do comprovante — que pode autorizar a confirmação automática.
+ */
+export async function queryGatewayPixCharge(
+  externalId: string,
+): Promise<GatewayChargeVerification> {
+  const baseUrl = process.env["PIX_GATEWAY_URL"]?.trim();
+  const token = process.env["PIX_GATEWAY_TOKEN"]?.trim();
+  if (!baseUrl || !token || !externalId) {
+    return { configured: false, status: null, paid: false, reference: externalId };
+  }
+  const response = await fetch(
+    `${baseUrl.replace(/\/+$/, "")}/charges/${encodeURIComponent(externalId)}`,
+    { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } },
+  );
+  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) {
+    throw new Error(`Falha ao consultar o gateway PIX: HTTP ${response.status}`);
+  }
+  const data =
+    payload && typeof payload["data"] === "object" && payload["data"] != null
+      ? (payload["data"] as Record<string, unknown>)
+      : (payload ?? {});
+  const status =
+    pickString(data["status"]) ??
+    pickString(data["payment_status"]) ??
+    pickString(payload?.["status"]) ??
+    null;
+  const normalized = status?.toLowerCase() ?? "";
+  return {
+    configured: true,
+    status,
+    paid: ["paid", "approved", "confirmed", "concluido", "pago"].includes(normalized),
+    reference: pickString(data["external_id"]) ?? pickString(data["id"]) ?? externalId,
+  };
+}
+
 /** HMAC SHA-256 do webhook do gateway, em hex ou base64. */
 export async function verifyPixWebhookSignature(
   rawBody: string,

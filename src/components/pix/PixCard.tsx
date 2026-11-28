@@ -179,8 +179,8 @@ function PixCardContent({ payload }: { payload: PixCardPayload }) {
       )}
       {status === "pending" && (
         <p className="mt-2 text-[10px] text-muted-foreground">
-          Válido até {formatPixExpiry(expiresAt)}. Após pagar, envie o comprovante: a confirmação só
-          acontece pelo gateway ou pela lojista.
+          Assim que realizar o pagamento, envie seu comprovante PIX aqui para confirmarmos sua
+          compra e liberar seu acesso! 💜
         </p>
       )}
     </div>

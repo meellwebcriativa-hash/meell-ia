@@ -22,6 +22,7 @@ import { Route as AuthenticatedPersonalidadeRouteImport } from './routes/_authen
 import { Route as AuthenticatedPixRouteImport } from './routes/_authenticated/pix'
 import { Route as AuthenticatedProdutosRouteImport } from './routes/_authenticated/produtos'
 import { Route as AuthenticatedScriptsRouteImport } from './routes/_authenticated/scripts'
+import { Route as AuthenticatedVendasRouteImport } from './routes/_authenticated/vendas'
 import { Route as AuthenticatedWhatsappRouteImport } from './routes/_authenticated/whatsapp'
 import { Route as ApiPublicFollowupsRunRouteImport } from './routes/api/public/followups/run'
 import { Route as ApiPublicPixWebhookRouteImport } from './routes/api/public/pix/webhook'
@@ -95,6 +96,11 @@ const AuthenticatedScriptsRoute = AuthenticatedScriptsRouteImport.update({
   path: '/scripts',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedVendasRoute = AuthenticatedVendasRouteImport.update({
+  id: '/vendas',
+  path: '/vendas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedWhatsappRoute = AuthenticatedWhatsappRouteImport.update({
   id: '/whatsapp',
   path: '/whatsapp',
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/pix': typeof AuthenticatedPixRoute
   '/produtos': typeof AuthenticatedProdutosRoute
   '/scripts': typeof AuthenticatedScriptsRoute
+  '/vendas': typeof AuthenticatedVendasRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
   '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/pix': typeof AuthenticatedPixRoute
   '/produtos': typeof AuthenticatedProdutosRoute
   '/scripts': typeof AuthenticatedScriptsRoute
+  '/vendas': typeof AuthenticatedVendasRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
   '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
@@ -168,6 +176,7 @@ export interface FileRoutesById {
   '/_authenticated/pix': typeof AuthenticatedPixRoute
   '/_authenticated/produtos': typeof AuthenticatedProdutosRoute
   '/_authenticated/scripts': typeof AuthenticatedScriptsRoute
+  '/_authenticated/vendas': typeof AuthenticatedVendasRoute
   '/_authenticated/whatsapp': typeof AuthenticatedWhatsappRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
   '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
     | '/pix'
     | '/produtos'
     | '/scripts'
+    | '/vendas'
     | '/whatsapp'
     | '/api/public/followups/run'
     | '/api/public/pix/webhook'
@@ -206,6 +216,7 @@ export interface FileRouteTypes {
     | '/pix'
     | '/produtos'
     | '/scripts'
+    | '/vendas'
     | '/whatsapp'
     | '/api/public/followups/run'
     | '/api/public/pix/webhook'
@@ -225,6 +236,7 @@ export interface FileRouteTypes {
     | '/_authenticated/pix'
     | '/_authenticated/produtos'
     | '/_authenticated/scripts'
+    | '/_authenticated/vendas'
     | '/_authenticated/whatsapp'
     | '/api/public/followups/run'
     | '/api/public/pix/webhook'
@@ -334,6 +346,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedScriptsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/vendas': {
+      id: '/_authenticated/vendas'
+      path: '/vendas'
+      fullPath: '/vendas'
+      preLoaderRoute: typeof AuthenticatedVendasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/whatsapp': {
       id: '/_authenticated/whatsapp'
       path: '/whatsapp'
@@ -375,6 +394,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPixRoute: typeof AuthenticatedPixRoute
   AuthenticatedProdutosRoute: typeof AuthenticatedProdutosRoute
   AuthenticatedScriptsRoute: typeof AuthenticatedScriptsRoute
+  AuthenticatedVendasRoute: typeof AuthenticatedVendasRoute
   AuthenticatedWhatsappRoute: typeof AuthenticatedWhatsappRoute
 }
 
@@ -388,6 +408,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPixRoute: AuthenticatedPixRoute,
   AuthenticatedProdutosRoute: AuthenticatedProdutosRoute,
   AuthenticatedScriptsRoute: AuthenticatedScriptsRoute,
+  AuthenticatedVendasRoute: AuthenticatedVendasRoute,
   AuthenticatedWhatsappRoute: AuthenticatedWhatsappRoute,
 }
 
