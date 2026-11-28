@@ -12,6 +12,7 @@ import {
   MessageCircle,
   Send,
   ShieldCheck,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,7 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { OFFICIAL_MASCOT_AVATAR_URL } from "@/lib/mascot";
-import { parsePixCardPayload, pixStatusLabel, type PixCardPayload } from "@/modules/pix/pix";
+import { parsePixCardPayload, pixStatusLabel } from "@/modules/pix/pix";
+import { parsePixReceiptCard } from "@/modules/receipts/receipts";
 import { isValidChatToken } from "@/modules/public-chat/validation";
 
 const chatSearchSchema = z.object({
@@ -142,6 +144,21 @@ function PublicPixCard({ content }: { content: string }) {
       <p className="mt-2 break-all rounded-lg bg-secondary/70 p-2 text-[10px] text-muted-foreground">
         {payload.copyPaste}
       </p>
+      <p className="mt-2 text-[10px] text-muted-foreground">
+        Assim que realizar o pagamento, envie seu comprovante PIX aqui para confirmarmos sua compra
+        e liberar seu acesso! 💜
+      </p>
+    </div>
+  );
+}
+
+function PublicPixReceiptCard({ content }: { content: string }) {
+  const payload = useMemo(() => parsePixReceiptCard(content), [content]);
+  if (!payload) return <p className="whitespace-pre-wrap break-words text-sm">{content}</p>;
+  return (
+    <div className="min-w-[220px] space-y-1 text-left text-xs">
+      <p className="font-semibold">Comprovante PIX · {payload.label}</p>
+      <p className="whitespace-pre-wrap break-words text-muted-foreground">{payload.message}</p>
     </div>
   );
 }
@@ -151,6 +168,7 @@ function PublicChatPage() {
   const search = Route.useSearch();
   const queryClient = useQueryClient();
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement | null>(null);
 
   const [status, setStatus] = useState<ChatStatus>("starting");
   const [errorMessage, setErrorMessage] = useState("");
@@ -249,6 +267,25 @@ function PublicChatPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : "Falha ao enviar."),
   });
 
+  const receiptMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/public/chat/receipt", {
+        method: "POST",
+        body: form,
+      });
+      const body = (await response.json()) as { message?: string };
+      if (!response.ok) throw new Error(body.message ?? "Não foi possível enviar o comprovante.");
+      return body;
+    },
+    onSuccess: (body) => {
+      toast.success(body.message ?? "Comprovante enviado.");
+      void queryClient.invalidateQueries({ queryKey: ["public-chat-messages", token] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Falha ao enviar."),
+  });
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messagesQuery.data?.length, sendMutation.isPending]);
@@ -326,6 +363,8 @@ function PublicChatPage() {
                     >
                       {message.media_type === "pix" ? (
                         <PublicPixCard content={message.content} />
+                      ) : message.media_type === "pix_receipt" ? (
+                        <PublicPixReceiptCard content={message.content} />
                       ) : (
                         <p className="whitespace-pre-wrap break-words">{message.content}</p>
                       )}
@@ -356,7 +395,34 @@ function PublicChatPage() {
               sendMutation.mutate(text);
             }}
           >
+            <input
+              ref={receiptInputRef}
+              type="file"
+              accept="image/*,application/pdf"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) receiptMutation.mutate(file);
+              }}
+            />
             <div className="mx-auto flex w-full max-w-2xl items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                title="Enviar comprovante PIX"
+                aria-label="Enviar comprovante PIX"
+                disabled={receiptMutation.isPending}
+                onClick={() => receiptInputRef.current?.click()}
+              >
+                {receiptMutation.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Upload className="size-4" />
+                )}
+                <span className="hidden sm:inline">Comprovante</span>
+              </Button>
               <Input
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}

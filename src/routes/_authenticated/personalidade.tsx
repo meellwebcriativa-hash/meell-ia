@@ -222,7 +222,7 @@ function PersonalidadePage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="curto">Curto (estilo WhatsApp rápido)</SelectItem>
+                <SelectItem value="curto">Curto (resposta rápida)</SelectItem>
                 <SelectItem value="medio">Médio (equilibrado e claro)</SelectItem>
                 <SelectItem value="detalhado">Detalhado (explicação completa)</SelectItem>
               </SelectContent>

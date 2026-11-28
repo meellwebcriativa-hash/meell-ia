@@ -462,7 +462,7 @@ function SalesPage() {
                         void copyText(
                           [
                             `Nome: ${sale.customer_name}`,
-                            `WhatsApp: ${sale.customer_phone}`,
+                            `Telefone: ${sale.customer_phone}`,
                             `E-mail: ${email}`,
                             `Produto: ${sale.product_name}`,
                             `Plano: ${sale.plan_name}`,

@@ -93,7 +93,7 @@ export function SaleNotifier({ userId, soundEnabled, volume }: SaleNotifierProps
           <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
             <p>
               <strong className="text-foreground">CLIENTE:</strong> {customer.name || "—"} •{" "}
-              {customer.phone || "sem WhatsApp"} • {customer.email || "sem e-mail"}
+              {customer.phone || "sem telefone"} • {customer.email || "sem e-mail"}
             </p>
             <p>
               <strong className="text-foreground">COMPRA:</strong> {purchase.product || "Produto"} ·{" "}

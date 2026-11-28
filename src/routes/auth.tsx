@@ -158,8 +158,8 @@ function AuthPage() {
               Seu robô de vendas humanizado, 24h ao lado da sua operação.
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Gerencie conversas estilo WhatsApp Web, scripts inteligentes, produtos com checkouts
-              dedicados e o cérebro de conhecimento da sua marca em um único painel.
+              Gerencie conversas com IA, scripts inteligentes, produtos com checkouts dedicados e o
+              cérebro de conhecimento da sua marca em um único painel.
             </p>
           </div>
         </div>

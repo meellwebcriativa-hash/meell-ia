@@ -4,7 +4,6 @@
  * registra o cartão na conversa e confirma pagamentos apenas por gateway/admin.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import QRCode from "qrcode";
 import type { Database } from "@/integrations/supabase/types";
 import {
   buildPixPayload,
@@ -18,11 +17,6 @@ import {
 } from "./pix";
 import { createGatewayPixCharge, pixGatewayProviderName } from "./gateway.server";
 import { registerConfirmedSale } from "@/modules/sales/sales.server";
-import {
-  getWhatsAppCredentials,
-  sendWhatsAppMessage,
-  WHATSAPP_CONFIG_SERVICE_KEY,
-} from "@/modules/whatsapp/cloud-api";
 
 type DbClient = SupabaseClient<Database>;
 
@@ -249,98 +243,6 @@ export async function createPixCharge(
     .eq("user_id", userId);
 
   return { charge, card, message };
-}
-
-/** Envia o cartão PIX por WhatsApp real (texto sempre + QR quando possível). */
-export async function deliverPixCardViaWhatsApp(
-  supabase: DbClient,
-  userId: string,
-  businessPhoneId: string | undefined,
-  card: PixCardPayload,
-): Promise<{ sent: boolean; reason?: string }> {
-  const creds = getWhatsAppCredentials();
-  if (!creds) return { sent: false, reason: "Credenciais do WhatsApp não configuradas." };
-
-  let phoneId = businessPhoneId;
-  if (!phoneId) {
-    const configRes = await supabase
-      .from("integration_configs")
-      .select("endpoint_url")
-      .eq("user_id", userId)
-      .eq("service_key", WHATSAPP_CONFIG_SERVICE_KEY)
-      .maybeSingle();
-    phoneId = configRes.data?.endpoint_url || undefined;
-  }
-  if (!phoneId) return { sent: false, reason: "Número do WhatsApp não conectado." };
-
-  const convRes = await supabase
-    .from("conversations")
-    .select("customer_phone")
-    .eq("id", card.conversationId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  const to = convRes.data?.customer_phone?.replace(/\D/g, "");
-  if (!to) return { sent: false, reason: "Telefone da cliente não cadastrado." };
-
-  const lines = [
-    `💜 *Pagamento via PIX* — ${card.productName}${card.planName ? ` · ${card.planName}` : ""}`,
-    `Valor: *${formatPixBRL(card.amount)}*`,
-    `Beneficiário: ${card.beneficiaryName}`,
-    `Chave PIX (${pixKeyTypeLabel(card.keyType)}): *${card.pixKey}*`,
-    card.bankName ? `Banco: ${card.bankName}` : "",
-    card.instructions ? `Instruções: ${card.instructions}` : "",
-    "",
-    "Copie a chave acima, pague no app do seu banco e envie o comprovante por aqui. Só confirmamos o pedido após a confirmação real do pagamento.",
-  ].filter((line) => line !== "");
-
-  try {
-    await sendWhatsAppMessage(creds, phoneId, {
-      to,
-      type: "text",
-      text: { body: lines.join("\n"), preview_url: true },
-    });
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    let qrUrl = card.qrImageUrl ?? "";
-    if (!qrUrl) {
-      const png = await QRCode.toBuffer(card.copyPaste, {
-        type: "png",
-        width: 512,
-        margin: 1,
-      });
-      const path = `${userId}/pix/${card.chargeId}.png`;
-      const upload = await supabaseAdmin.storage
-        .from("meell-media")
-        .upload(path, png, { contentType: "image/png", upsert: true });
-      if (!upload.error) {
-        const signed = await supabaseAdmin.storage
-          .from("meell-media")
-          .createSignedUrl(path, 60 * 60);
-        qrUrl = signed.data?.signedUrl ?? "";
-        if (qrUrl) {
-          await supabase
-            .from("pix_charges")
-            .update({ qr_image_path: path })
-            .eq("id", card.chargeId)
-            .eq("user_id", userId);
-        }
-      }
-    }
-    if (qrUrl) {
-      try {
-        await sendWhatsAppMessage(creds, phoneId, {
-          to,
-          type: "image",
-          media: { link: qrUrl, caption: "QR Code PIX — escaneie no app do seu banco." },
-        });
-      } catch {
-        // O texto com a chave já foi entregue; a falha do QR não invalida o envio.
-      }
-    }
-    return { sent: true };
-  } catch (err) {
-    return { sent: false, reason: err instanceof Error ? err.message : "Falha ao enviar PIX." };
-  }
 }
 
 export interface UpdatePixChargeStatusInput {

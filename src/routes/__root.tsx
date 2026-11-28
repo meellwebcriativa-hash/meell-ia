@@ -94,7 +94,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         property: "og:description",
         content:
-          "Atendimento humanizado estilo WhatsApp Web com IA vendedora, scripts estratégicos e condução natural até o checkout.",
+          "Atendimento humanizado com IA vendedora, scripts estratégicos e condução natural até o checkout.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

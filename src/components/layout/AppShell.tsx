@@ -11,7 +11,7 @@ import {
   BrainCircuit,
   HeartHandshake,
   Workflow,
-  Smartphone,
+  Link2,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -61,9 +61,9 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: "Canais e Conta",
+    label: "Divulgação e Conta",
     items: [
-      { title: "Conectar WhatsApp", to: "/whatsapp" as const, icon: Smartphone },
+      { title: "Link dos anúncios", to: "/link-do-chat" as const, icon: Link2 },
       { title: "Configurações", to: "/configuracoes" as const, icon: Settings },
     ],
   },
@@ -181,14 +181,13 @@ export function AppShell({ userId, userEmail, children }: AppShellProps) {
   const { data: profileData } = useQuery({
     queryKey: ["profile", userId],
     queryFn: async () => {
-      const [{ data: profile }, { data: personality }, { data: wa }] = await Promise.all([
+      const [{ data: profile }, { data: personality }] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
         supabase
           .from("ai_personalities")
           .select("assistant_name")
           .eq("user_id", userId)
           .maybeSingle(),
-        supabase.from("whatsapp_connections").select("status").eq("user_id", userId).maybeSingle(),
       ]);
 
       const mascotSignedUrl = profile?.mascot_path
@@ -198,7 +197,6 @@ export function AppShell({ userId, userEmail, children }: AppShellProps) {
       return {
         profile,
         assistantName: personality?.assistant_name || "Meell IA",
-        whatsappStatus: wa?.status || "disconnected",
         mascotSignedUrl,
       };
     },
@@ -213,7 +211,6 @@ export function AppShell({ userId, userEmail, children }: AppShellProps) {
 
   const mascotUrl = resolveMascotUrl(profileData?.mascotSignedUrl, "avatar");
   const globalAiEnabled = profileData?.profile?.ai_enabled ?? true;
-  const whatsappConnected = profileData?.whatsappStatus === "connected";
 
   return (
     <MascotProvider>
@@ -250,17 +247,13 @@ export function AppShell({ userId, userEmail, children }: AppShellProps) {
                   />
                   IA: {globalAiEnabled ? "Ativa" : "Pausada"}
                 </Badge>
-                <Link to="/whatsapp">
+                <Link to="/link-do-chat">
                   <Badge
                     variant="outline"
                     className="gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium hover:bg-secondary"
                   >
-                    <span
-                      className={`size-2 rounded-full ${
-                        whatsappConnected ? "bg-status-online" : "bg-status-offline"
-                      }`}
-                    />
-                    WhatsApp: {whatsappConnected ? "Conectado" : "Desconectado"}
+                    <Link2 className="size-3" />
+                    Link dos anúncios
                   </Badge>
                 </Link>
               </div>

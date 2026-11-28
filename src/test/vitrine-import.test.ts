@@ -35,7 +35,7 @@ describe("importação da Vitrine Criativa", () => {
         images: ["https://example.com/foto.jpg"],
         price_options: [{ label: "Básico", price: 25.9 }],
         product_type: "digital",
-        digital_instructions: "Enviar o arquivo pelo WhatsApp",
+        digital_instructions: "Enviar o arquivo pelo chat",
         available: true,
       },
       "meell-criativa",
@@ -52,7 +52,7 @@ describe("importação da Vitrine Criativa", () => {
     expect(mapped.cover_image_url).toBe("https://example.com/foto.jpg");
     expect(mapped.cover_image_path).toBeNull();
     expect(mapped.is_active).toBe(true);
-    expect(mapped.complementary_notes).toContain("Enviar o arquivo pelo WhatsApp");
+    expect(mapped.complementary_notes).toContain("Enviar o arquivo pelo chat");
     expect(mapped.complementary_notes).toContain("Opção: Básico — R$ 25.90");
   });
 

@@ -1,6 +1,6 @@
 /**
  * Núcleo do motor Meell IA — somente servidor.
- * Usado pela server function autenticada e pelo webhook real do WhatsApp.
+ * Usado pela server function autenticada e pelo chat público dos anúncios.
  * Nunca importar este arquivo em componentes de interface.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";

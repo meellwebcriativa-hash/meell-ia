@@ -16,9 +16,9 @@ import {
   Bot,
   CheckCircle2,
   Clock,
+  Link2,
   MessageSquareText,
   ShoppingBag,
-  Smartphone,
   TrendingUp,
   Users,
 } from "lucide-react";
@@ -54,39 +54,33 @@ function DashboardPage() {
   const { data, isLoading } = useQuery({
     queryKey: ["dashboard", user.id],
     queryFn: async () => {
-      const [convRes, profileRes, waRes, prodCountRes, scriptCountRes, kbCountRes] =
-        await Promise.all([
-          supabase
-            .from("conversations")
-            .select(
-              "id, customer_name, status, funnel_stage, sale_closed, sale_value, potential_value, sale_closed_at, created_at",
-            )
-            .eq("user_id", user.id)
-            .order("created_at", { ascending: false })
-            .limit(500),
-          supabase
-            .from("profiles")
-            .select("ai_enabled, business_name")
-            .eq("id", user.id)
-            .maybeSingle(),
-          supabase
-            .from("whatsapp_connections")
-            .select("status, connected_phone")
-            .eq("user_id", user.id)
-            .maybeSingle(),
-          supabase
-            .from("products")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id),
-          supabase
-            .from("sales_scripts")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id),
-          supabase
-            .from("knowledge_items")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id),
-        ]);
+      const [convRes, profileRes, prodCountRes, scriptCountRes, kbCountRes] = await Promise.all([
+        supabase
+          .from("conversations")
+          .select(
+            "id, customer_name, status, funnel_stage, sale_closed, sale_value, potential_value, sale_closed_at, created_at",
+          )
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(500),
+        supabase
+          .from("profiles")
+          .select("ai_enabled, business_name")
+          .eq("id", user.id)
+          .maybeSingle(),
+        supabase
+          .from("products")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id),
+        supabase
+          .from("sales_scripts")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id),
+        supabase
+          .from("knowledge_items")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id),
+      ]);
 
       const rows = convRes.data ?? [];
       const metrics = computeDashboardMetrics(rows);
@@ -97,8 +91,6 @@ function DashboardPage() {
         closedSales,
         aiEnabled: profileRes.data?.ai_enabled ?? true,
         businessName: profileRes.data?.business_name || "Minha Loja",
-        whatsappStatus: waRes.data?.status ?? "disconnected",
-        whatsappPhone: waRes.data?.connected_phone ?? null,
         productsCount: prodCountRes.count ?? 0,
         scriptsCount: scriptCountRes.count ?? 0,
         knowledgeCount: kbCountRes.count ?? 0,
@@ -132,7 +124,7 @@ function DashboardPage() {
         </div>
       </div>
 
-      {/* Status da IA e WhatsApp */}
+      {/* Status da IA e divulgação */}
       <div className="grid gap-4 md:grid-cols-2">
         <div className="meell-card flex items-center justify-between gap-4 p-4">
           <div className="flex items-center gap-3.5">
@@ -167,30 +159,20 @@ function DashboardPage() {
         <div className="meell-card flex items-center justify-between gap-4 p-4">
           <div className="flex items-center gap-3.5">
             <div className="flex size-11 items-center justify-center rounded-xl bg-brand-rose text-brand-pink">
-              <Smartphone className="size-5" />
+              <Link2 className="size-5" />
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Status da Conexão com WhatsApp
-              </p>
+              <p className="text-xs font-medium text-muted-foreground">Divulgação da Meell IA</p>
               <div className="mt-0.5 flex items-center gap-2">
-                <span
-                  className={`size-2.5 rounded-full ${
-                    data?.whatsappStatus === "connected" ? "bg-status-online" : "bg-status-offline"
-                  }`}
-                />
+                <span className="size-2.5 rounded-full bg-brand-pink" />
                 <p className="font-display text-base font-bold text-foreground">
-                  {isLoading
-                    ? "Verificando..."
-                    : data?.whatsappStatus === "connected"
-                      ? `Conectado (${data.whatsappPhone ?? ""})`
-                      : "Desconectado (aguardando integração)"}
+                  Gere e copie o link do chat
                 </p>
               </div>
             </div>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link to="/whatsapp">Configurar</Link>
+            <Link to="/link-do-chat">Ver link</Link>
           </Button>
         </div>
       </div>

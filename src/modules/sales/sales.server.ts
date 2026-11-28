@@ -4,11 +4,6 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import {
-  getWhatsAppCredentials,
-  sendWhatsAppMessage,
-  WHATSAPP_CONFIG_SERVICE_KEY,
-} from "@/modules/whatsapp/cloud-api";
 import type { ReceiptExtraction } from "@/modules/receipts/receipts";
 
 type DbClient = SupabaseClient<Database>;
@@ -164,31 +159,6 @@ export async function registerConfirmedSale(
       media_type: "text",
       delivery_status: "delivered",
     });
-
-    const credentials = getWhatsAppCredentials();
-    const { data: config } = await supabase
-      .from("integration_configs")
-      .select("endpoint_url")
-      .eq("user_id", charge.user_id)
-      .eq("service_key", WHATSAPP_CONFIG_SERVICE_KEY)
-      .eq("is_enabled", true)
-      .maybeSingle();
-    if (credentials && config?.endpoint_url && conversation?.channel === "whatsapp") {
-      try {
-        await sendWhatsAppMessage(credentials, config.endpoint_url, {
-          to: conversation.customer_phone,
-          type: "text",
-          text: { body: confirmationContent },
-        });
-      } catch (error) {
-        await supabase.from("whatsapp_connection_logs").insert({
-          user_id: charge.user_id,
-          event_type: "pix_confirmation_send_failed",
-          status: "error",
-          message: error instanceof Error ? error.message : "Falha ao enviar confirmação.",
-        });
-      }
-    }
   }
 
   return { saleId: sale.id };

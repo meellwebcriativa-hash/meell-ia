@@ -29,9 +29,6 @@ export const FOLLOW_UP_TYPES = [
   "reativacao_clientes",
 ] as const;
 
-/** Janela de 24h da Cloud API para mensagens de sessão (fora dela exige template aprovado). */
-export const WHATSAPP_SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
-
 export function isFollowUpDue(
   rule: FollowUpRule,
   candidate: FollowUpCandidate,
@@ -93,9 +90,4 @@ export function shouldRunFollowUp(
 
 export function renderFollowUpTemplate(template: string, customerName: string): string {
   return template.replace(/\{\{\s*nome\s*\}\}/gi, customerName.trim() || "cliente").trim();
-}
-
-export function canSendOnWhatsAppWindow(lastMessageAt: string, now: Date = new Date()): boolean {
-  const last = new Date(lastMessageAt).getTime();
-  return Number.isFinite(last) && now.getTime() - last <= WHATSAPP_SESSION_WINDOW_MS;
 }

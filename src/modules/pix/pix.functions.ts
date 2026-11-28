@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { hasPixGatewayCredentials, hasPixWebhookSecret } from "./gateway.server";
-import { createPixCharge, deliverPixCardViaWhatsApp, updatePixChargeStatus } from "./server";
+import { createPixCharge, updatePixChargeStatus } from "./server";
 import type { PixStatus } from "./pix";
 
 export const createPixChargeFn = createServerFn({ method: "POST" })
@@ -20,17 +20,9 @@ export const createPixChargeFn = createServerFn({ method: "POST" })
       planId: data.planId,
       source: "operator",
     });
-    const delivered = await deliverPixCardViaWhatsApp(
-      context.supabase,
-      context.userId,
-      undefined,
-      result.card,
-    );
     return {
       chargeId: result.charge.id,
       card: result.card,
-      deliveredExternally: delivered.sent,
-      deliveryReason: delivered.reason,
     };
   });
 

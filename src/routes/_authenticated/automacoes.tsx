@@ -129,11 +129,11 @@ function AutomacoesPage() {
       const result = await runFollowUps({ data: undefined });
       if (result.errors.length > 0) {
         toast.warning(
-          `${result.sent} follow-up(s) enviado(s), ${result.errors.length} falha(s). Verifique os eventos do WhatsApp.`,
+          `${result.sent} follow-up(s) registrado(s), ${result.errors.length} falha(s). Verifique os detalhes exibidos.`,
         );
       } else {
         toast.success(
-          `${result.sent} follow-up(s) enviado(s) de ${result.evaluated} regra(s)/conversa(s) avaliada(s).`,
+          `${result.sent} follow-up(s) registrado(s) de ${result.evaluated} regra(s)/conversa(s) avaliada(s).`,
         );
       }
       queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
@@ -162,9 +162,8 @@ function AutomacoesPage() {
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Follow-ups só disparam uma vez por nova mensagem e não enviam pelo WhatsApp fora da janela
-        de 24h da Meta. Para execução automática, configure o endpoint /api/public/followups/run com
-        CRON_SECRET.
+        Follow-ups só disparam uma vez por nova mensagem e ficam registrados na própria conversa.
+        Para execução automática, configure o endpoint /api/public/followups/run com CRON_SECRET.
       </p>
 
       <div className="grid gap-4 md:grid-cols-2">

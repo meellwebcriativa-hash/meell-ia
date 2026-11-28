@@ -1,17 +1,10 @@
 /**
- * Pipeline privado do comprovante PIX recebido pelo WhatsApp.
+ * Pipeline privado do comprovante PIX enviado no chat da loja.
  * A leitura por IA é apoio: nunca aprova venda. Só o gateway financeiro ou
  * uma ação administrativa explícita pode confirmar o pagamento.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
-import {
-  downloadWhatsAppMedia,
-  getWhatsAppCredentials,
-  sendWhatsAppMessage,
-  WHATSAPP_CONFIG_SERVICE_KEY,
-  type WhatsAppCredentials,
-} from "@/modules/whatsapp/cloud-api";
 import { analyzeReceiptWithAI } from "./analysis.server";
 import {
   evaluateReceipt,
@@ -34,11 +27,9 @@ export interface IncomingReceiptInput {
   userId: string;
   conversationId: string;
   messageId: string;
-  mediaId: string;
-  fileName?: string | undefined;
-  credentials: WhatsAppCredentials;
-  customerPhone: string;
-  channel: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  fileName: string;
 }
 
 export interface ReceiptProcessingResult {
@@ -107,30 +98,9 @@ async function persistStatusMessage(
       delivery_status: "delivered",
     });
   }
-
-  if (input.channel === "whatsapp") {
-    const { data: config } = await supabase
-      .from("integration_configs")
-      .select("endpoint_url")
-      .eq("user_id", input.userId)
-      .eq("service_key", WHATSAPP_CONFIG_SERVICE_KEY)
-      .eq("is_enabled", true)
-      .maybeSingle();
-    if (config?.endpoint_url) {
-      try {
-        await sendWhatsAppMessage(input.credentials, config.endpoint_url, {
-          to: input.customerPhone,
-          type: "text",
-          text: { body: payload.message },
-        });
-      } catch {
-        // A mensagem já ficou registrada no painel; não expõe erro ao comprador.
-      }
-    }
-  }
 }
 
-/** Chamado pelo webhook quando chega imagem/PDF e existe cobrança PIX pendente. */
+/** Chamado quando chega imagem/PDF no chat e existe cobrança PIX pendente. */
 export async function processIncomingReceipt(
   supabase: DbClient,
   input: IncomingReceiptInput,
@@ -146,20 +116,11 @@ export async function processIncomingReceipt(
     .maybeSingle();
   if (!charge) return { processed: false, reason: "Nenhuma cobrança PIX pendente." };
 
-  let downloaded;
-  try {
-    downloaded = await downloadWhatsAppMedia(input.credentials, input.mediaId);
-  } catch (error) {
-    return {
-      processed: false,
-      reason: error instanceof Error ? error.message : "Falha no download.",
-    };
-  }
-  if (!isAcceptedReceiptMime(downloaded.mimeType)) {
+  if (!isAcceptedReceiptMime(input.mimeType)) {
     return { processed: false, reason: "Formato de arquivo não aceito como comprovante." };
   }
 
-  const sha256 = await sha256Hex(downloaded.bytes);
+  const sha256 = await sha256Hex(input.bytes);
   const { data: duplicate } = await supabase
     .from("payment_receipts")
     .select("id")
@@ -172,7 +133,7 @@ export async function processIncomingReceipt(
       receiptId: duplicate.id,
       status: "rejected",
       label: RECEIPT_STATUS_LABELS.rejected,
-      fileName: downloaded.fileName,
+      fileName: input.fileName,
       amount: Number(charge.amount),
       transactionId: "",
       evaluation: null,
@@ -182,12 +143,12 @@ export async function processIncomingReceipt(
     return { processed: true, status: "rejected", reason: "Arquivo duplicado." };
   }
 
-  const extension = receiptExtension(downloaded.mimeType, downloaded.fileName);
+  const extension = receiptExtension(input.mimeType, input.fileName);
   const storagePath = `${input.userId}/receipts/${input.conversationId}/${sha256.slice(0, 16)}.${extension}`;
   const { error: uploadError } = await supabase.storage
     .from("meell-media")
-    .upload(storagePath, downloaded.bytes, {
-      contentType: downloaded.mimeType,
+    .upload(storagePath, input.bytes, {
+      contentType: input.mimeType,
       upsert: false,
     });
   if (uploadError) {
@@ -202,9 +163,9 @@ export async function processIncomingReceipt(
       charge_id: charge.id,
       message_id: input.messageId,
       storage_path: storagePath,
-      file_name: downloaded.fileName,
-      mime_type: downloaded.mimeType,
-      file_size: downloaded.bytes.byteLength,
+      file_name: input.fileName,
+      mime_type: input.mimeType,
+      file_size: input.bytes.byteLength,
       sha256,
       status: "analyzing",
     })
@@ -216,18 +177,18 @@ export async function processIncomingReceipt(
 
   await supabase
     .from("messages")
-    .update({ media_path: storagePath, media_name: downloaded.fileName })
+    .update({ media_path: storagePath, media_name: input.fileName })
     .eq("id", input.messageId)
     .eq("user_id", input.userId);
 
   let extraction: ReceiptExtraction | null = null;
   let evaluation: ReceiptEvaluation | null = null;
   try {
-    const base64 = Buffer.from(downloaded.bytes).toString("base64");
+    const base64 = Buffer.from(input.bytes).toString("base64");
     const analysis = await analyzeReceiptWithAI({
       base64,
-      mimeType: downloaded.mimeType,
-      fileName: downloaded.fileName,
+      mimeType: input.mimeType,
+      fileName: input.fileName,
       expectedAmount: Number(charge.amount),
       expectedBeneficiary: charge.beneficiary_name,
       customerName: charge.customer_name,
@@ -289,7 +250,7 @@ export async function processIncomingReceipt(
       receiptId: receipt.id,
       status: "awaiting_human_review",
       label: RECEIPT_STATUS_LABELS.awaiting_human_review,
-      fileName: downloaded.fileName,
+      fileName: input.fileName,
       amount: Number(charge.amount),
       transactionId: "",
       evaluation: null,
@@ -377,7 +338,7 @@ export async function processIncomingReceipt(
     receiptId: receipt.id,
     status,
     label: RECEIPT_STATUS_LABELS[status],
-    fileName: downloaded.fileName,
+    fileName: input.fileName,
     amount: extraction?.amount ?? null,
     transactionId: extraction?.transaction_id ?? "",
     evaluation,
@@ -404,5 +365,3 @@ function verificationStatus(status: string): string {
   if (status === "rejected") return "rejected";
   return "manual_review";
 }
-
-export { getWhatsAppCredentials };

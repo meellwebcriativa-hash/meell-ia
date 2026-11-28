@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Bot,
   CircleStop,
-  Copy,
   FileText,
   ImageIcon,
   Link2,
@@ -13,13 +12,10 @@ import {
   Mic,
   MoreHorizontal,
   Paperclip,
-  Phone,
   Plus,
   QrCode,
-  RefreshCw,
   Search,
   Send,
-  Trash2,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -46,11 +42,6 @@ import { generateMeellReplyFn } from "@/modules/ai/engine.functions";
 import { CONVERSATION_STATUS_LABELS, FUNNEL_STAGE_LABELS } from "@/modules/ai/types";
 import { sendOperatorMessageFn } from "@/modules/messaging/send.functions";
 import { createPixChargeFn } from "@/modules/pix/pix.functions";
-import {
-  createPublicChatLinkFn,
-  getPublicChatLinkFn,
-  revokePublicChatLinkFn,
-} from "@/modules/public-chat/link.functions";
 import { PixCard } from "@/components/pix/PixCard";
 import { PixReceiptCard } from "@/components/receipts/PixReceiptCard";
 import { useMascotContext } from "@/components/layout/MascotContext";
@@ -61,7 +52,7 @@ export const Route = createFileRoute("/_authenticated/atendimento")({
       { title: "Central de Atendimento — Meell IA" },
       {
         name: "description",
-        content: "Atendimento estilo WhatsApp Web com IA, mídia e histórico real.",
+        content: "Central de atendimento com IA, mídia e histórico real.",
       },
     ],
   }),
@@ -108,18 +99,6 @@ function InboxPage() {
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
-  const [chatLinkOpen, setChatLinkOpen] = useState(false);
-  const [chatLinkForm, setChatLinkForm] = useState({
-    label: "Anúncios",
-    campaignName: "",
-    adName: "",
-    flowName: "",
-  });
-  const [chatLinkUrl, setChatLinkUrl] = useState(() =>
-    typeof window === "undefined"
-      ? ""
-      : (window.localStorage.getItem("meell_public_chat_url") ?? ""),
-  );
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
@@ -352,8 +331,7 @@ function InboxPage() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["messages", selectedId] });
       queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
-      if (res.deliveredExternally) toast.success("Mensagem enviada pelo WhatsApp.");
-      else toast.success("Mensagem registrada no atendimento interno.");
+      toast.success("Mensagem registrada no atendimento.");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Falha ao enviar mensagem."),
   });
@@ -371,8 +349,7 @@ function InboxPage() {
       queryClient.invalidateQueries({ queryKey: ["messages", selectedId] });
       queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
       queryClient.invalidateQueries({ queryKey: ["pix-charge", res.card.chargeId] });
-      if (res.deliveredExternally) toast.success("PIX enviado pelo WhatsApp.");
-      else toast.success("Cartão PIX registrado na conversa.");
+      toast.success("Cartão PIX registrado na conversa.");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Falha ao gerar o PIX."),
   });
@@ -544,59 +521,6 @@ function InboxPage() {
     [selected, user.id, queryClient],
   );
 
-  const chatLinkQuery = useQuery({
-    queryKey: ["public-chat-link", user.id],
-    queryFn: () => getPublicChatLinkFn(),
-    enabled: chatLinkOpen,
-    retry: false,
-  });
-
-  const createChatLink = useMutation({
-    mutationFn: () => createPublicChatLinkFn({ data: chatLinkForm }),
-    onSuccess: (result) => {
-      setChatLinkUrl(result.url);
-      try {
-        window.localStorage.setItem("meell_public_chat_url", result.url);
-      } catch {
-        // localStorage indisponível: o link continua visível nesta sessão.
-      }
-      void chatLinkQuery.refetch();
-      toast.success("Link do chat criado. Copie e cole nos seus anúncios.");
-    },
-    onError: (err) =>
-      toast.error(err instanceof Error ? err.message : "Não foi possível criar o link."),
-  });
-
-  const revokeChatLink = useMutation({
-    mutationFn: (id: string) => revokePublicChatLinkFn({ data: { id } }),
-    onSuccess: () => {
-      setChatLinkUrl("");
-      try {
-        window.localStorage.removeItem("meell_public_chat_url");
-      } catch {
-        // Sem localStorage: nada a limpar.
-      }
-      void chatLinkQuery.refetch();
-      toast.success("Link revogado. Links antigos não abrem mais o chat.");
-    },
-    onError: (err) =>
-      toast.error(err instanceof Error ? err.message : "Não foi possível revogar o link."),
-  });
-
-  const chatLinkError = chatLinkQuery.error instanceof Error ? chatLinkQuery.error.message : "";
-  const chatLinkNeedsSql =
-    /public_chat_links|does not exist|42P01/i.test(chatLinkError) && !chatLinkQuery.data;
-
-  async function copyChatLink() {
-    if (!chatLinkUrl) return;
-    try {
-      await navigator.clipboard.writeText(chatLinkUrl);
-      toast.success("Link copiado.");
-    } catch {
-      toast.error("Não foi possível copiar. Selecione o texto manualmente.");
-    }
-  }
-
   return (
     <div className="flex h-[calc(100vh-3.5rem)] min-h-[560px] w-full overflow-hidden">
       {/* Coluna 1 — conversas */}
@@ -605,15 +529,6 @@ function InboxPage() {
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display font-bold">Conversas</h2>
             <div className="flex items-center gap-1">
-              <Button
-                size="sm"
-                variant="outline"
-                title="Link do chat para anúncios"
-                onClick={() => setChatLinkOpen(true)}
-              >
-                <Link2 className="size-3.5" />
-                <span className="hidden sm:inline">Link do chat</span>
-              </Button>
               <Button size="sm" variant="brand" onClick={() => setNewOpen(true)}>
                 <Plus className="size-3.5" /> Nova
               </Button>
@@ -710,11 +625,13 @@ function InboxPage() {
             <div className="meell-card w-full max-w-md space-y-2 p-4 text-left">
               <p className="font-display text-sm font-bold">Divulgue o chat nos anúncios</p>
               <p className="text-xs text-muted-foreground">
-                Gere o link público da Meell IA: cada clique abre uma conversa nova que aparece aqui
-                na central.
+                O link da Meell IA fica na página “Link dos anúncios”. Cada clique abre uma conversa
+                nova que aparece aqui na central.
               </p>
-              <Button variant="brand" size="sm" onClick={() => setChatLinkOpen(true)}>
-                <Link2 className="size-4" /> Ver link do chat
+              <Button asChild variant="brand" size="sm">
+                <Link to="/link-do-chat">
+                  <Link2 className="size-4" /> Abrir link dos anúncios
+                </Link>
               </Button>
             </div>
           </div>
@@ -729,11 +646,7 @@ function InboxPage() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold">{selected.customer_name}</p>
                 <p className="text-[11px] text-muted-foreground">
-                  {selected.channel === "whatsapp"
-                    ? "WhatsApp Business"
-                    : selected.channel === "web_chat"
-                      ? "Chat web (anúncios)"
-                      : "Atendimento interno"}
+                  {selected.channel === "web_chat" ? "Chat web (anúncios)" : "Atendimento interno"}
                   {" · "}
                   {CONVERSATION_STATUS_LABELS[selected.status] ?? selected.status}
                 </p>
@@ -1002,9 +915,8 @@ function InboxPage() {
 
                 <div className="flex items-center justify-between">
                   <p className="text-[10px] text-muted-foreground">
-                    {selected.channel === "whatsapp"
-                      ? "Mensagens reais são enviadas via Cloud API; falhas são marcadas no histórico."
-                      : "Conversa interna: o modo Cliente testa o motor de IA com dados reais."}
+                    Conversa registrada no atendimento: o modo Cliente testa o motor de IA com dados
+                    reais.
                   </p>
                   <Button
                     variant="brand"
@@ -1040,17 +952,6 @@ function InboxPage() {
               <p className="text-xs text-muted-foreground">
                 {selected.customer_phone || "Sem telefone"}
               </p>
-              {selected.customer_phone && (
-                <Button size="sm" variant="outline" className="mt-2" asChild>
-                  <a
-                    href={`https://wa.me/${selected.customer_phone.replace(/\D/g, "")}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Phone className="size-3.5" /> Abrir WhatsApp
-                  </a>
-                </Button>
-              )}
             </div>
 
             <div className="space-y-2 border-t pt-3">
@@ -1210,156 +1111,6 @@ function InboxPage() {
               conversa
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={chatLinkOpen} onOpenChange={setChatLinkOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Link do chat para anúncios</DialogTitle>
-            <DialogDescription>
-              Cole este link nos anúncios do Meta. Cada clique abre uma conversa nova com a Meell IA
-              no navegador, e ela aparece aqui na central como “Chat web”.
-            </DialogDescription>
-          </DialogHeader>
-
-          {chatLinkNeedsSql ? (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-              <p className="font-semibold">Ative o chat público no Supabase</p>
-              <p className="mt-1 text-xs">
-                Aplique o arquivo <code>docs/public-chat-schema.sql</code> no SQL Editor do projeto
-                Meell IA e recarregue esta página. Nenhuma tabela foi criada automaticamente.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {chatLinkQuery.data ? (
-                <div className="rounded-xl border bg-secondary/40 p-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary">Ativo</Badge>
-                    <span className="font-semibold">{chatLinkQuery.data.label}</span>
-                  </div>
-                  <p className="mt-2 text-muted-foreground">
-                    {chatLinkQuery.data.uses_count} conversa(s) iniciada(s)
-                    {chatLinkQuery.data.campaign_name
-                      ? ` · campanha: ${chatLinkQuery.data.campaign_name}`
-                      : ""}
-                    {chatLinkQuery.data.ad_name ? ` · anúncio: ${chatLinkQuery.data.ad_name}` : ""}
-                  </p>
-                </div>
-              ) : (
-                !chatLinkQuery.isLoading && (
-                  <p className="rounded-xl bg-secondary/40 p-3 text-xs text-muted-foreground">
-                    Nenhum link ativo. Crie o primeiro link abaixo para divulgar nos anúncios.
-                  </p>
-                )
-              )}
-
-              {chatLinkUrl && (
-                <div className="space-y-1.5">
-                  <Label>Seu link público</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      readOnly
-                      value={chatLinkUrl}
-                      onFocus={(event) => event.currentTarget.select()}
-                      aria-label="Link público do chat"
-                    />
-                    <Button
-                      variant="brand"
-                      className="shrink-0"
-                      onClick={() => void copyChatLink()}
-                    >
-                      <Copy className="size-4" /> Copiar
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Guarde este link: ao gerar um novo, o anterior deixa de funcionar.
-                  </p>
-                </div>
-              )}
-
-              <div className="space-y-3 border-t pt-4">
-                <p className="text-xs font-semibold">
-                  {chatLinkQuery.data ? "Trocar link (campanha nova)" : "Configurar novo link"}
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>Rótulo</Label>
-                    <Input
-                      value={chatLinkForm.label}
-                      onChange={(event) =>
-                        setChatLinkForm({ ...chatLinkForm, label: event.target.value })
-                      }
-                      placeholder="Anúncios"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Campanha (opcional)</Label>
-                    <Input
-                      value={chatLinkForm.campaignName}
-                      onChange={(event) =>
-                        setChatLinkForm({ ...chatLinkForm, campaignName: event.target.value })
-                      }
-                      placeholder="Ex.: Meta — conversão"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Anúncio (opcional)</Label>
-                    <Input
-                      value={chatLinkForm.adName}
-                      onChange={(event) =>
-                        setChatLinkForm({ ...chatLinkForm, adName: event.target.value })
-                      }
-                      placeholder="Ex.: criativo vídeo 01"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Origem/fluxo (opcional)</Label>
-                    <Input
-                      value={chatLinkForm.flowName}
-                      onChange={(event) =>
-                        setChatLinkForm({ ...chatLinkForm, flowName: event.target.value })
-                      }
-                      placeholder="Ex.: link bio"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="brand"
-                    disabled={createChatLink.isPending}
-                    onClick={() => createChatLink.mutate()}
-                  >
-                    {createChatLink.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <RefreshCw className="size-4" />
-                    )}
-                    {chatLinkQuery.data ? "Gerar novo link" : "Gerar link"}
-                  </Button>
-                  {chatLinkQuery.data && (
-                    <Button
-                      variant="ghost"
-                      disabled={revokeChatLink.isPending}
-                      onClick={() => revokeChatLink.mutate(chatLinkQuery.data!.id)}
-                    >
-                      {revokeChatLink.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Trash2 className="size-4" />
-                      )}
-                      Revogar
-                    </Button>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Campanha/anúncio/fluxo ajudam a identificar de onde veio cada venda. Se o anúncio
-                  tiver UTMs, elas sobrepõem estes campos.
-                </p>
-              </div>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
     </div>

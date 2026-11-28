@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildMeellSystemPrompt } from "@/modules/ai/prompt-builder";
-import { parseWebhookPayload, verifyWebhookSignatureAsync } from "@/modules/whatsapp/cloud-api";
+import { PIX_CONFIRMED_MESSAGE } from "@/modules/sales/sales.server";
 import { buildPixPayload, pixCrc16 } from "@/modules/pix/pix";
 import { verifyPixWebhookSignature } from "@/modules/pix/gateway.server";
 import { createSevenStageSalesSteps } from "@/modules/scripts/templates";
@@ -13,7 +13,6 @@ import {
   renderFollowUpTemplate,
   shouldRunFollowUp,
   withLastRun,
-  canSendOnWhatsAppWindow,
   type FollowUpCandidate,
   type FollowUpRule,
 } from "@/modules/automations/followups";
@@ -202,10 +201,8 @@ describe("Follow-ups", () => {
     ).toBe(true);
   });
 
-  it("personaliza o modelo e aplica a janela de 24h", () => {
+  it("personaliza o modelo do follow-up", () => {
     expect(renderFollowUpTemplate(rule.messageTemplate, "Maria")).toBe("Oi Maria, tudo bem?");
-    expect(canSendOnWhatsAppWindow("2026-11-28T08:00:00Z", now)).toBe(true);
-    expect(canSendOnWhatsAppWindow("2026-11-26T08:00:00Z", now)).toBe(false);
   });
 });
 
@@ -214,59 +211,6 @@ describe("Utilitários", () => {
     expect(sanitizeFileName("Foto áudio/legal?.png")).toMatch(/^[a-zA-Z0-9._-]+$/);
     expect(formatBRL("10.5")).toContain("10,50");
     expect(formatBRL(null)).toBe("R$ 0,00");
-  });
-});
-
-describe("WhatsApp Cloud API", () => {
-  it("valida assinatura HMAC e extrai mensagens do payload real", async () => {
-    vi.stubGlobal("crypto", webcrypto);
-    const body = JSON.stringify({
-      object: "whatsapp_business_account",
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                metadata: { phone_number_id: "123456789" },
-                contacts: [{ wa_id: "5511999999999", profile: { name: "Maria" } }],
-                messages: [
-                  {
-                    id: "wamid.1",
-                    from: "5511999999999",
-                    type: "text",
-                    timestamp: "1764288000",
-                    text: { body: "Oi, quero saber mais" },
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      ],
-    });
-    const key = await webcrypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode("segredo"),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const signatureBytes = new Uint8Array(
-      await webcrypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)),
-    );
-    const hex = Array.from(signatureBytes)
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
-
-    expect(await verifyWebhookSignatureAsync(body, `sha256=${hex}`, "segredo")).toBe(true);
-    expect(await verifyWebhookSignatureAsync(body, "sha256=invalido", "segredo")).toBe(false);
-    expect(await verifyWebhookSignatureAsync(body, `sha256=${hex}`, "outro")).toBe(false);
-
-    const [parsed] = parseWebhookPayload(JSON.parse(body));
-    expect(parsed?.customerName).toBe("Maria");
-    expect(parsed?.text).toBe("Oi, quero saber mais");
-    expect(parsed?.businessPhoneId).toBe("123456789");
-    vi.unstubAllGlobals();
   });
 });
 
@@ -352,5 +296,35 @@ describe("PIX como fechamento padrão", () => {
     expect(await verifyPixWebhookSignature(body, `sha256=${hex}`, "segredo-pix")).toBe(true);
     expect(await verifyPixWebhookSignature(body, "sha256=invalido", "segredo-pix")).toBe(false);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Textos oficiais do PIX", () => {
+  const pedidoComprovante =
+    "Assim que realizar o pagamento, envie seu comprovante PIX aqui para confirmarmos sua compra e liberar seu acesso! 💜";
+  const confirmacao =
+    "Pagamento confirmado! 💜 Sua compra foi aprovada com sucesso. Estamos preparando seu acesso e você receberá as orientações para começar a aproveitar seu produto!";
+
+  it("orienta a IA a pedir o comprovante com o texto exato", () => {
+    const prompt = buildMeellSystemPrompt({
+      businessName: "Loja Real",
+      personality,
+      products: [],
+      plans: [],
+      pixConfig: null,
+      knowledge: [],
+      script: null,
+      customerContext: {
+        customerName: "Maria",
+        funnelStage: "fechamento",
+        interestSummary: "",
+        notes: "",
+      },
+    });
+    expect(prompt).toContain(`peça exatamente: "${pedidoComprovante}"`);
+  });
+
+  it("usa o texto exato somente após confirmação financeira real", () => {
+    expect(PIX_CONFIRMED_MESSAGE).toBe(confirmacao);
   });
 });

@@ -7,7 +7,7 @@ import {
   MessageSquareText,
   ScrollText,
   ShoppingBag,
-  Smartphone,
+  Link2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Plataforma SaaS completa da Meell IA: central de atendimento estilo WhatsApp Web, scripts de venda, catálogo com checkout individual e cérebro de conhecimento.",
+          "Plataforma SaaS completa da Meell IA: central de atendimento com IA, chat público para anúncios, scripts de venda, catálogo com checkout individual e cérebro de conhecimento.",
       },
       {
         property: "og:title",
@@ -43,7 +43,7 @@ export const Route = createFileRoute("/")({
 const HIGHLIGHTS = [
   {
     icon: MessageSquareText,
-    title: "Central Estilo WhatsApp Web",
+    title: "Central de Atendimento com IA",
     desc: "Três colunas em tempo real com histórico, anexos, áudio, funil da cliente e assistente flutuante.",
   },
   {
@@ -62,9 +62,9 @@ const HIGHLIGHTS = [
     desc: "Ensine com textos e arquivos (PDF, DOCX, planilhas) e molde o tom de voz e regras da marca.",
   },
   {
-    icon: Smartphone,
-    title: "Pronta para WhatsApp Business",
-    desc: "Arquitetura modular preparada para conexão oficial, webhooks e expansão de provedores de IA.",
+    icon: Link2,
+    title: "Chat para Anúncios",
+    desc: "Gere um link público e receba as conversas dos anúncios direto na central da Meell IA.",
   },
 ];
 
@@ -139,9 +139,9 @@ function HomeEntrance() {
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              A Meell IA une central de conversas estilo WhatsApp Web, scripts estratégicos,
-              catálogo com checkouts independentes e base de conhecimento para transformar
-              atendimentos em vendas reais.
+              A Meell IA une central de conversas com IA, chat público para anúncios, scripts
+              estratégicos, catálogo com checkouts independentes e base de conhecimento para
+              transformar atendimentos em vendas reais.
             </p>
 
             <ul className="grid gap-2 text-sm text-foreground sm:grid-cols-2">
@@ -149,7 +149,7 @@ function HomeEntrance() {
                 "Atendimento humanizado sem respostas robóticas",
                 "Métricas reais em tempo real no dashboard",
                 "Quebra de objeções sem inventar preços",
-                "Pronta para WhatsApp Business e múltiplos modelos",
+                "Link de chat para divulgar nos anúncios",
               ].map((item) => (
                 <li key={item} className="flex items-center gap-2">
                   <CheckCircle2 className="size-4 shrink-0 text-brand-pink" />

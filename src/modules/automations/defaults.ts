@@ -35,7 +35,7 @@ export const AUTOMATION_BLUEPRINTS: AutomationBlueprint[] = [
     defaultDelayMinutes: 120,
     defaultTemplate:
       "Oi! Passando com carinho para saber se ficou alguma dúvida sobre o que conversamos 💜",
-    requiresIntegration: "WhatsApp conectado (respeitando janela de 24h ou template aprovado)",
+    requiresIntegration: null,
   },
   {
     automation_type: "lembrete_pagamento",
@@ -55,7 +55,7 @@ export const AUTOMATION_BLUEPRINTS: AutomationBlueprint[] = [
     defaultDelayMinutes: 1440,
     defaultTemplate:
       "Olá! Lembrei de você 💜 Gostaria que eu esclarecesse mais algum detalhe sobre o produto que você curtiu?",
-    requiresIntegration: "WhatsApp conectado (template aprovado fora da janela de 24h)",
+    requiresIntegration: null,
   },
   {
     automation_type: "encaminhamento_humano",
@@ -75,7 +75,7 @@ export const AUTOMATION_BLUEPRINTS: AutomationBlueprint[] = [
     defaultDelayMinutes: 10080,
     defaultTemplate:
       "Olá! Faz um tempinho que não nos falamos 💜 Temos novidades especiais que podem combinar com você.",
-    requiresIntegration: "WhatsApp Business com template aprovado",
+    requiresIntegration: null,
   },
   {
     automation_type: "horario_atendimento",

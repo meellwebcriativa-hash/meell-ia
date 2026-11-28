@@ -1,6 +1,6 @@
 # Meell IA — Meu Robô de Vendas
 
-Plataforma SaaS de atendimento e vendas automatizadas pelo WhatsApp. A aplicação reúne uma central estilo WhatsApp Web, motor de IA humanizado com memória contextual, scripts sequenciais, catálogo/checkouts, base de conhecimento, automações/follow-ups, atendimento humano, dashboard e integração real com a WhatsApp Business Cloud API.
+Plataforma SaaS de atendimento e vendas com IA. A aplicação reúne central de atendimento, chat público para anúncios, motor humanizado com memória contextual, scripts sequenciais, catálogo/checkouts, base de conhecimento, automações/follow-ups, atendimento humano, dashboard e PIX real.
 
 ## Funcionalidades
 
@@ -8,13 +8,13 @@ Plataforma SaaS de atendimento e vendas automatizadas pelo WhatsApp. A aplicaç�
 - **Motor Meell IA**: prompt humanizado, resposta estruturada, catálogo e conhecimento reais, atualização de funil/interesse/produto e handoff quando necessário.
 - **Scripts de 7 etapas** (`/scripts`): recepção → identificação → apresentação → benefícios → dúvidas → fechamento → checkout, com reordenação e preview.
 - **Produtos** (`/produtos`): preço, promoção, benefícios, FAQs, URLs de checkout/apresentação/demo/materiais e mídia no Storage.
-- **PIX e Cobranças** (`/pix`): **fechamento padrão da IA** — chave da loja, planos por produto (valor, checkout alternativo e chave própria por plano), cobranças com cartão visual na conversa e confirmação real por webhook/gateway ou pelo painel da lojista. O cliente recebe o cartão no chat e, quando o WhatsApp está conectado, também recebe texto + QR Code pelo WhatsApp real.
-- **Comprovantes PIX**: imagem/PDF recebido pelo WhatsApp é guardado de forma privada, lido por IA (valor, data, pagador, beneficiário, banco, ID da transação e código de autenticação), comparado à cobrança e checado por hash e ID duplicados. O card no chat mostra o estado (`Aguardando comprovante`, `Comprovante recebido`, `Em análise`, `Aguardando confirmação financeira`, `Pagamento confirmado`, `Pagamento recusado`, `Aguardando análise humana`). A leitura **nunca** aprova a venda.
+- **PIX e Cobranças** (`/pix`): **fechamento padrão da IA** — chave da loja, planos por produto (valor, checkout alternativo e chave própria por plano), cobranças com cartão visual na conversa e confirmação real por webhook/gateway ou pelo painel da lojista. O cliente recebe o cartão com chave, valor e QR Code diretamente na conversa.
+- **Comprovantes PIX**: imagem/PDF enviada no chat é guardada de forma privada, lida por IA (valor, data, pagador, beneficiário, banco, ID da transação e código de autenticação), comparada à cobrança e checada por hash e ID duplicados. O card no chat mostra o estado (`Aguardando comprovante`, `Comprovante recebido`, `Em análise`, `Aguardando confirmação financeira`, `Pagamento confirmado`, `Pagamento recusado`, `Aguardando análise humana`). A leitura **nunca** aprova a venda.
 - **Vendas Confirmadas** (`/vendas`): só pagamentos confirmados pelo gateway/webhook ou pela lojista entram. Totais, faturamento, vendas por produto/plano, cadastro pendente/realizado, comprovantes pendentes, pagamentos em análise e filtros por período/produto/campanha. Cada venda permite copiar dados, salvar e-mail/URL da cliente, abrir a conversa, abrir o comprovante privado e enviar convite seguro para a cliente definir a própria senha (sem senha em texto aberto).
 - **Central de notificações**: badge e toast `💰 VENDA REALIZADA!` com cliente, compra, origem, cadastro, abrir conversa/comprovante e histórico de vendas. Som curto configurável em `/configuracoes` (ligar/desligar, volume e teste), tocado apenas em venda confirmada, sem repetição e respeitando a permissão de áudio do navegador.
 - **Base de conhecimento** (`/conhecimento`): texto, arquivos e URLs usados como contexto da IA.
 - **Automações** (`/automacoes`): follow-ups reais com execução manual e endpoint de cron protegido.
-- **WhatsApp** (`/whatsapp`): validação real do Phone Number ID na Graph API, status da conexão, copiar webhook/cron e eventos.
+- **Chat público** (`/link-do-chat`): gere, copie e revogue o link divulgado nos anúncios; cada clique cria uma conversa nova que aparece na central. A página pública é `/chat/<token>`.
 - **Configurações** (`/configuracoes`): dados da loja, mascote oficial/personalizada, provedor/modelo de IA, notificações e expediente.
 - **Dashboard** (`/dashboard`): métricas derivadas de conversas e vendas persistidas.
 
@@ -24,7 +24,8 @@ Plataforma SaaS de atendimento e vendas automatizadas pelo WhatsApp. A aplicaç�
 - Projeto Supabase com o schema em `drizzle/migrations/0000_create_meell_ia_schema.sql` aplicado.
 - Schema do PIX em `docs/pix-schema.sql` aplicado no SQL Editor do Supabase (cria `pix_configs`, `product_plans`, `pix_charges`, RLS por lojista e Realtime). É idempotente e pode ser executado novamente sem duplicar nada.
 - Schema de comprovantes/vendas em `docs/receipts-sales-schema.sql` aplicado no SQL Editor (cria `payment_receipts`, `sales`, `sale_notifications`, `access_invites`, `payment_audit_logs`, colunas complementares, RLS por lojista e Realtime). Também idempotente. Sem ele, o módulo não persiste comprovantes nem vendas.
-- Bucket `meell-media` criado no Storage (usado por mascote, produtos, conhecimento e chat; também guarda o QR Code das cobranças PIX enviadas pelo WhatsApp).
+- Schema do chat público em `docs/public-chat-schema.sql` aplicado no SQL Editor (cria `public_chat_links`, colunas de campanha em `conversations`, RLS por lojista e RPC de contagem). Sem ele, “Gerar link” falha.
+- Bucket `meell-media` criado no Storage (usado por mascote, produtos, conhecimento, chat e comprovantes PIX).
 - Gateway de IA já disponível no ambiente (`@lovable.dev/ai-gateway`, modelo padrão `openai/gpt-6-astra`).
 
 ## Configuração
@@ -37,22 +38,19 @@ VITE_SUPABASE_PUBLISHABLE_KEY=SUA_CHAVE_PUBLICA
 SUPABASE_SERVICE_ROLE_KEY=CHAVE_APENAS_NO_SERVIDOR
 ```
 
-### WhatsApp Business Cloud API
+### Chat público para anúncios
 
-As credenciais ficam **somente no servidor**; nunca são enviadas ao navegador nem gravadas no banco:
+1. Aplique `docs/public-chat-schema.sql` no SQL Editor.
+2. Em `/link-do-chat`, gere o link e copie o endereço completo.
+3. Cole o link como destino do anúncio no Meta (ou na bio do perfil).
+
+O visitante abre `/chat/<token>`, recebe um cookie de sessão assinado e fala com a Meell IA no navegador. Cada clique em um link válido cria uma conversa `web_chat` nova; campanha, anúncio, origem e UTMs são registrados na conversa. O token tem 256 bits e só o hash fica no banco. Opcionalmente, defina no servidor:
 
 ```env
-WHATSAPP_ACCESS_TOKEN=token_permanente_do_meta
-WHATSAPP_APP_SECRET=app_secret_meta
-WHATSAPP_VERIFY_TOKEN=token_escolhido_para_verificacao
-# opcional: WHATSAPP_API_VERSION=v21.0
+PUBLIC_CHAT_SESSION_SECRET=segredo_para_assinar_a_sessao_do_chat
 ```
 
-Após configurar, use `/whatsapp` para validar o Phone Number ID. O lojista fica associado ao número pelo `service_key=whatsapp_cloud_api` em `integration_configs`.
-
-- Webhook de verificação: `GET /api/public/whatsapp/webhook`
-- Webhook de mensagens: `POST /api/public/whatsapp/webhook`
-- Sem segredos, ambos respondem `503` com `configured:false` — não há simulação de integração.
+Sem essa variável, a assinatura usa a service role — que nunca vai para o navegador.
 
 ### Follow-ups automáticos
 
@@ -85,7 +83,7 @@ O adaptador faz `POST {PIX_GATEWAY_URL}/charges` com `Authorization: Bearer …`
 ### Comprovantes e confirmação financeira
 
 1. Após enviar a chave/valor, a IA pede exatamente: `Assim que realizar o pagamento, envie seu comprovante PIX aqui para confirmarmos sua compra e liberar seu acesso! 💜`.
-2. A cliente envia imagem ou PDF pelo WhatsApp. O arquivo é baixado da Graph API e salvo no bucket privado `meell-media` em `userId/receipts/conversationId/` — nunca em bucket público.
+2. A cliente envia imagem ou PDF pelo botão “Comprovante” do chat. O arquivo é salvo no bucket privado `meell-media` em `userId/receipts/conversationId/` — nunca em bucket público.
 3. A IA extrai os dados do comprovante (`RECEIPT_AI_MODEL`, padrão `openai/gpt-6-astra`) e o sistema compara valor, beneficiário, data e identificadores, além de rejeitar hash de arquivo ou ID de transação repetidos.
 4. Se o gateway confirmar o pagamento, a cobrança é marcada como paga; caso contrário o comprovante fica em `Aguardando confirmação financeira` ou `Aguardando análise humana`. A lojista também pode confirmar explicitamente em `/pix`.
 5. Somente após confirmação real, a venda é registrada em `sales`, nasce a notificação `💰 VENDA REALIZADA!` e a cliente recebe exatamente: `Pagamento confirmado! 💜 Sua compra foi aprovada com sucesso. Estamos preparando seu acesso e você receberá as orientações para começar a aproveitar seu produto!`.
@@ -121,21 +119,16 @@ npm run build
 
 ## Publicar
 
-O build usa TanStack Start + Nitro (preset Cloudflare Worker):
+A publicação é feita pelo repositório conectado ao Lovable: commitar e fazer push na branch principal dispara o deploy. Não usar `wrangler deploy` para este projeto.
 
-```bash
-npm run build
-cd .output
-npx wrangler deploy
-```
-
-Configure as variáveis de ambiente acima também no provedor de deploy. O `SUPABASE_SERVICE_ROLE_KEY`, as chaves do WhatsApp e as variáveis `PIX_GATEWAY_*` devem existir apenas no ambiente do servidor. Nunca use `VITE_*` para segredos: o bundle é público.
+Configure as variáveis de ambiente acima também nos Secrets do servidor do Lovable. `SUPABASE_SERVICE_ROLE_KEY`, `PUBLIC_CHAT_SESSION_SECRET` e `PIX_GATEWAY_*` existem apenas no servidor. As variáveis `VITE_*` não entram em Secrets: o bundle é público.
 
 ## Segurança
 
-- Webhook valida token de verificação e assinatura HMAC `x-hub-signature-256` antes de processar qualquer mensagem.
+- O chat público usa cookie HttpOnly assinado; `user_id` e `conversation_id` enviados pelo navegador nunca são confiáveis.
+- Tokens de link têm 256 bits e só o hash é gravado; revogar o link invalida o token imediatamente.
 - Webhook do PIX valida HMAC `x-pix-signature-256` antes de atualizar qualquer cobrança; sem segredo, falha fechado (`503`).
-- Fallback fail-closed: sem credenciais reais, a integração reporta `configured:false`.
+- Fallback fail-closed: sem credenciais reais, o gateway reporta `configured:false`.
 - Nenhuma chave privada é exposta ao cliente ou persistida em tabelas do Supabase. Chaves PIX são dados públicos de recebimento cadastrados pelo lojista; tokens de gateway ficam só no servidor.
-- As operações de WhatsApp, automações, configuração e cobranças PIX usam escopo por lojista (`user_id`) via RLS.
+- Automações, configuração, chat e cobranças PIX usam escopo por lojista (`user_id`) via RLS/verificação no servidor.
 - Comprovantes ficam fora de buckets públicos; o painel abre apenas signed URLs com validade curta. Dados de pagamento e convites são auditados em `payment_audit_logs`, e senhas nunca são geradas ou enviadas em texto aberto — a cliente define a própria senha pelo convite do Supabase Auth.
