@@ -346,6 +346,234 @@ export type Database = {
           },
         ];
       };
+      pix_charges: {
+        Row: {
+          amount: number;
+          bank_name: string;
+          beneficiary_name: string;
+          city: string;
+          confirmation_source: string;
+          conversation_id: string;
+          copy_paste: string;
+          created_at: string;
+          currency: string;
+          customer_name: string;
+          expires_at: string | null;
+          external_id: string;
+          id: string;
+          instructions: string;
+          key_type: string;
+          method: string;
+          paid_at: string | null;
+          pix_key: string;
+          plan_id: string | null;
+          plan_name: string;
+          product_id: string | null;
+          product_name: string;
+          provider: string;
+          qr_image_path: string | null;
+          status: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          amount: number;
+          bank_name?: string;
+          beneficiary_name?: string;
+          city?: string;
+          confirmation_source?: string;
+          conversation_id: string;
+          copy_paste?: string;
+          created_at?: string;
+          currency?: string;
+          customer_name?: string;
+          expires_at?: string | null;
+          external_id?: string;
+          id?: string;
+          instructions?: string;
+          key_type: string;
+          method?: string;
+          paid_at?: string | null;
+          pix_key?: string;
+          plan_id?: string | null;
+          plan_name?: string;
+          product_id?: string | null;
+          product_name?: string;
+          provider?: string;
+          qr_image_path?: string | null;
+          status?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          amount?: number;
+          bank_name?: string;
+          beneficiary_name?: string;
+          city?: string;
+          confirmation_source?: string;
+          conversation_id?: string;
+          copy_paste?: string;
+          created_at?: string;
+          currency?: string;
+          customer_name?: string;
+          expires_at?: string | null;
+          external_id?: string;
+          id?: string;
+          instructions?: string;
+          key_type?: string;
+          method?: string;
+          paid_at?: string | null;
+          pix_key?: string;
+          plan_id?: string | null;
+          plan_name?: string;
+          product_id?: string | null;
+          product_name?: string;
+          provider?: string;
+          qr_image_path?: string | null;
+          status?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pix_charges_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "conversations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pix_charges_plan_id_fkey";
+            columns: ["plan_id"];
+            isOneToOne: false;
+            referencedRelation: "product_plans";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pix_charges_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pix_configs: {
+        Row: {
+          additional_instructions: string;
+          bank_name: string;
+          beneficiary_name: string;
+          city: string;
+          created_at: string;
+          id: string;
+          is_enabled: boolean;
+          key_type: string;
+          pix_key: string;
+          provider: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          additional_instructions?: string;
+          bank_name?: string;
+          beneficiary_name?: string;
+          city?: string;
+          created_at?: string;
+          id?: string;
+          is_enabled?: boolean;
+          key_type?: string;
+          pix_key?: string;
+          provider?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          additional_instructions?: string;
+          bank_name?: string;
+          beneficiary_name?: string;
+          city?: string;
+          created_at?: string;
+          id?: string;
+          is_enabled?: boolean;
+          key_type?: string;
+          pix_key?: string;
+          provider?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      product_plans: {
+        Row: {
+          additional_instructions: string;
+          bank_name: string;
+          beneficiary_name: string;
+          checkout_url: string;
+          city: string;
+          created_at: string;
+          description: string;
+          id: string;
+          is_active: boolean;
+          key_type: string | null;
+          name: string;
+          pix_key: string;
+          price: number;
+          product_id: string;
+          promo_price: number | null;
+          sort_order: number;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          additional_instructions?: string;
+          bank_name?: string;
+          beneficiary_name?: string;
+          checkout_url?: string;
+          city?: string;
+          created_at?: string;
+          description?: string;
+          id?: string;
+          is_active?: boolean;
+          key_type?: string | null;
+          name: string;
+          pix_key?: string;
+          price?: number;
+          product_id: string;
+          promo_price?: number | null;
+          sort_order?: number;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          additional_instructions?: string;
+          bank_name?: string;
+          beneficiary_name?: string;
+          checkout_url?: string;
+          city?: string;
+          created_at?: string;
+          description?: string;
+          id?: string;
+          is_active?: boolean;
+          key_type?: string | null;
+          name?: string;
+          pix_key?: string;
+          price?: number;
+          product_id?: string;
+          promo_price?: number | null;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "product_plans_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       products: {
         Row: {
           benefits: string[];

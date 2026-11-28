@@ -7,6 +7,7 @@ import {
   WHATSAPP_CONFIG_SERVICE_KEY,
   type InboundWhatsAppMessage,
 } from "@/modules/whatsapp/cloud-api";
+import { deliverPixCardViaWhatsApp } from "@/modules/pix/server";
 
 /**
  * Webhook real do WhatsApp Business Cloud API.
@@ -175,6 +176,24 @@ async function handleIncoming(
       "send_failed",
       "error",
       err instanceof Error ? err.message : "Falha ao enviar pelo WhatsApp",
+    );
+  }
+
+  if (reply.pixCard) {
+    const delivery = await deliverPixCardViaWhatsApp(
+      supabase,
+      userId,
+      message.businessPhoneId,
+      reply.pixCard,
+    );
+    await logEvent(
+      supabase,
+      userId,
+      delivery.sent ? "pix_card_sent" : "pix_card_send_failed",
+      delivery.sent ? "success" : "error",
+      delivery.sent
+        ? `Cobrança PIX enviada à cliente (${reply.pixCard.productName}).`
+        : `Falha ao enviar cobrança PIX: ${delivery.reason ?? "erro desconhecido"}`,
     );
   }
 }

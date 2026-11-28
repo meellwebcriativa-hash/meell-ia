@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   MessageSquareText,
+  QrCode,
   ScrollText,
   ShoppingBag,
   BrainCircuit,
@@ -50,6 +51,7 @@ const NAV_GROUPS = [
     items: [
       { title: "Scripts de Atendimento", to: "/scripts" as const, icon: ScrollText },
       { title: "Catálogo de Produtos", to: "/produtos" as const, icon: ShoppingBag },
+      { title: "PIX e Cobranças", to: "/pix" as const, icon: QrCode },
       { title: "Base de Conhecimento", to: "/conhecimento" as const, icon: BrainCircuit },
       { title: "Personalidade da Meell", to: "/personalidade" as const, icon: HeartHandshake },
       { title: "Automações", to: "/automacoes" as const, icon: Workflow },

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildMeellSystemPrompt } from "@/modules/ai/prompt-builder";
 import { parseWebhookPayload, verifyWebhookSignatureAsync } from "@/modules/whatsapp/cloud-api";
+import { buildPixPayload, pixCrc16 } from "@/modules/pix/pix";
+import { verifyPixWebhookSignature } from "@/modules/pix/gateway.server";
 import { createSevenStageSalesSteps } from "@/modules/scripts/templates";
 import { computeDashboardMetrics } from "@/modules/dashboard/metrics";
 import {
@@ -52,6 +54,8 @@ describe("Motor Meell IA", () => {
           materials_url: "",
         },
       ],
+      plans: [],
+      pixConfig: null,
       knowledge: [
         {
           title: "Política",
@@ -85,6 +89,8 @@ describe("Motor Meell IA", () => {
       businessName: "Loja Real",
       personality,
       products: [],
+      plans: [],
+      pixConfig: null,
       knowledge: [],
       script: null,
       customerContext: {
@@ -260,6 +266,91 @@ describe("WhatsApp Cloud API", () => {
     expect(parsed?.customerName).toBe("Maria");
     expect(parsed?.text).toBe("Oi, quero saber mais");
     expect(parsed?.businessPhoneId).toBe("123456789");
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("PIX como fechamento padrão", () => {
+  it("gera BR Code com valor, chave e CRC válidos", () => {
+    const code = buildPixPayload({
+      keyType: "email",
+      pixKey: "pagamento@exemplo.com",
+      beneficiaryName: "Loja Acao",
+      city: "Sao Paulo",
+      amount: 49.9,
+      txid: "ABC123",
+    });
+    expect(code.startsWith("000201")).toBe(true);
+    expect(code).toContain("br.gov.bcb.pix");
+    expect(code).toContain("pagamento@exemplo.com");
+    expect(code).toContain("5303986");
+    expect(code).toContain("540549.90");
+    expect(code.slice(-4)).toBe(pixCrc16(code.slice(0, -4)));
+  });
+
+  it("coloca o PIX e os planos reais no prompt e nunca inventa chave", () => {
+    const prompt = buildMeellSystemPrompt({
+      businessName: "Loja Real",
+      personality,
+      products: [],
+      plans: [
+        {
+          id: "plan-1",
+          productId: "prod-1",
+          name: "Mensal",
+          description: "Acesso por 30 dias",
+          price: 99.9,
+          promoPrice: 79.9,
+          checkoutUrl: "https://exemplo.com/checkout",
+          keyType: "email",
+          pixKey: "pix@exemplo.com",
+          beneficiaryName: "Loja Real",
+        },
+      ],
+      pixConfig: {
+        keyType: "email",
+        pixKey: "pix@exemplo.com",
+        beneficiaryName: "Loja Real",
+        bankName: "Banco Real",
+        city: "Sao Paulo",
+        instructions: "Enviar comprovante",
+        provider: "static",
+        isEnabled: true,
+      },
+      knowledge: [],
+      script: null,
+      customerContext: {
+        customerName: "Maria",
+        funnelStage: "fechamento",
+        interestSummary: "Plano Mensal",
+        notes: "",
+      },
+    });
+    expect(prompt).toContain("PIX OFICIAL DA LOJA");
+    expect(prompt).toContain("pix@exemplo.com");
+    expect(prompt).toContain("Mensal");
+    expect(prompt).toContain("wantsPixKey = true");
+    expect(prompt).toContain("NUNCA afirme que o pagamento foi aprovado");
+  });
+
+  it("valida a assinatura HMAC do webhook do gateway PIX", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const body = JSON.stringify({ external_id: "abc", status: "paid" });
+    const key = await webcrypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode("segredo-pix"),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const bytes = new Uint8Array(
+      await webcrypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)),
+    );
+    const hex = Array.from(bytes)
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    expect(await verifyPixWebhookSignature(body, `sha256=${hex}`, "segredo-pix")).toBe(true);
+    expect(await verifyPixWebhookSignature(body, "sha256=invalido", "segredo-pix")).toBe(false);
     vi.unstubAllGlobals();
   });
 });

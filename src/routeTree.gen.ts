@@ -19,10 +19,12 @@ import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authen
 import { Route as AuthenticatedConhecimentoRouteImport } from './routes/_authenticated/conhecimento'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedPersonalidadeRouteImport } from './routes/_authenticated/personalidade'
+import { Route as AuthenticatedPixRouteImport } from './routes/_authenticated/pix'
 import { Route as AuthenticatedProdutosRouteImport } from './routes/_authenticated/produtos'
 import { Route as AuthenticatedScriptsRouteImport } from './routes/_authenticated/scripts'
 import { Route as AuthenticatedWhatsappRouteImport } from './routes/_authenticated/whatsapp'
 import { Route as ApiPublicFollowupsRunRouteImport } from './routes/api/public/followups/run'
+import { Route as ApiPublicPixWebhookRouteImport } from './routes/api/public/pix/webhook'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -78,6 +80,11 @@ const AuthenticatedPersonalidadeRoute =
     path: '/personalidade',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPixRoute = AuthenticatedPixRouteImport.update({
+  id: '/pix',
+  path: '/pix',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedProdutosRoute = AuthenticatedProdutosRouteImport.update({
   id: '/produtos',
   path: '/produtos',
@@ -98,6 +105,11 @@ const ApiPublicFollowupsRunRoute = ApiPublicFollowupsRunRouteImport.update({
   path: '/api/public/followups/run',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicPixWebhookRoute = ApiPublicPixWebhookRouteImport.update({
+  id: '/api/public/pix/webhook',
+  path: '/api/public/pix/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWhatsappWebhookRoute =
   ApiPublicWhatsappWebhookRouteImport.update({
     id: '/api/public/whatsapp/webhook',
@@ -115,10 +127,12 @@ export interface FileRoutesByFullPath {
   '/conhecimento': typeof AuthenticatedConhecimentoRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/personalidade': typeof AuthenticatedPersonalidadeRoute
+  '/pix': typeof AuthenticatedPixRoute
   '/produtos': typeof AuthenticatedProdutosRoute
   '/scripts': typeof AuthenticatedScriptsRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
+  '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -131,10 +145,12 @@ export interface FileRoutesByTo {
   '/conhecimento': typeof AuthenticatedConhecimentoRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/personalidade': typeof AuthenticatedPersonalidadeRoute
+  '/pix': typeof AuthenticatedPixRoute
   '/produtos': typeof AuthenticatedProdutosRoute
   '/scripts': typeof AuthenticatedScriptsRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
+  '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
 }
 export interface FileRoutesById {
@@ -149,10 +165,12 @@ export interface FileRoutesById {
   '/_authenticated/conhecimento': typeof AuthenticatedConhecimentoRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/personalidade': typeof AuthenticatedPersonalidadeRoute
+  '/_authenticated/pix': typeof AuthenticatedPixRoute
   '/_authenticated/produtos': typeof AuthenticatedProdutosRoute
   '/_authenticated/scripts': typeof AuthenticatedScriptsRoute
   '/_authenticated/whatsapp': typeof AuthenticatedWhatsappRoute
   '/api/public/followups/run': typeof ApiPublicFollowupsRunRoute
+  '/api/public/pix/webhook': typeof ApiPublicPixWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
 }
 export interface FileRouteTypes {
@@ -167,10 +185,12 @@ export interface FileRouteTypes {
     | '/conhecimento'
     | '/dashboard'
     | '/personalidade'
+    | '/pix'
     | '/produtos'
     | '/scripts'
     | '/whatsapp'
     | '/api/public/followups/run'
+    | '/api/public/pix/webhook'
     | '/api/public/whatsapp/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -183,10 +203,12 @@ export interface FileRouteTypes {
     | '/conhecimento'
     | '/dashboard'
     | '/personalidade'
+    | '/pix'
     | '/produtos'
     | '/scripts'
     | '/whatsapp'
     | '/api/public/followups/run'
+    | '/api/public/pix/webhook'
     | '/api/public/whatsapp/webhook'
   id:
     | '__root__'
@@ -200,10 +222,12 @@ export interface FileRouteTypes {
     | '/_authenticated/conhecimento'
     | '/_authenticated/dashboard'
     | '/_authenticated/personalidade'
+    | '/_authenticated/pix'
     | '/_authenticated/produtos'
     | '/_authenticated/scripts'
     | '/_authenticated/whatsapp'
     | '/api/public/followups/run'
+    | '/api/public/pix/webhook'
     | '/api/public/whatsapp/webhook'
   fileRoutesById: FileRoutesById
 }
@@ -213,6 +237,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPublicFollowupsRunRoute: typeof ApiPublicFollowupsRunRoute
+  ApiPublicPixWebhookRoute: typeof ApiPublicPixWebhookRoute
   ApiPublicWhatsappWebhookRoute: typeof ApiPublicWhatsappWebhookRoute
 }
 
@@ -288,6 +313,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPersonalidadeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pix': {
+      id: '/_authenticated/pix'
+      path: '/pix'
+      fullPath: '/pix'
+      preLoaderRoute: typeof AuthenticatedPixRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/produtos': {
       id: '/_authenticated/produtos'
       path: '/produtos'
@@ -316,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFollowupsRunRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/pix/webhook': {
+      id: '/api/public/pix/webhook'
+      path: '/api/public/pix/webhook'
+      fullPath: '/api/public/pix/webhook'
+      preLoaderRoute: typeof ApiPublicPixWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/whatsapp/webhook': {
       id: '/api/public/whatsapp/webhook'
       path: '/api/public/whatsapp/webhook'
@@ -333,6 +372,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConhecimentoRoute: typeof AuthenticatedConhecimentoRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedPersonalidadeRoute: typeof AuthenticatedPersonalidadeRoute
+  AuthenticatedPixRoute: typeof AuthenticatedPixRoute
   AuthenticatedProdutosRoute: typeof AuthenticatedProdutosRoute
   AuthenticatedScriptsRoute: typeof AuthenticatedScriptsRoute
   AuthenticatedWhatsappRoute: typeof AuthenticatedWhatsappRoute
@@ -345,6 +385,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConhecimentoRoute: AuthenticatedConhecimentoRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedPersonalidadeRoute: AuthenticatedPersonalidadeRoute,
+  AuthenticatedPixRoute: AuthenticatedPixRoute,
   AuthenticatedProdutosRoute: AuthenticatedProdutosRoute,
   AuthenticatedScriptsRoute: AuthenticatedScriptsRoute,
   AuthenticatedWhatsappRoute: AuthenticatedWhatsappRoute,
@@ -359,6 +400,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiPublicFollowupsRunRoute: ApiPublicFollowupsRunRoute,
+  ApiPublicPixWebhookRoute: ApiPublicPixWebhookRoute,
   ApiPublicWhatsappWebhookRoute: ApiPublicWhatsappWebhookRoute,
 }
 export const routeTree = rootRouteImport

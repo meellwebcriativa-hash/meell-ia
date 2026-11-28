@@ -37,10 +37,36 @@ export interface PromptKnowledgeInput {
   file_name: string | null;
 }
 
+export interface PromptPixConfigInput {
+  keyType: string;
+  pixKey: string;
+  beneficiaryName: string;
+  bankName: string;
+  city: string;
+  instructions: string;
+  provider: string;
+  isEnabled: boolean;
+}
+
+export interface PromptPlanInput {
+  id: string;
+  productId: string;
+  name: string;
+  description: string;
+  price: number;
+  promoPrice: number | null;
+  checkoutUrl: string;
+  keyType: string;
+  pixKey: string;
+  beneficiaryName: string;
+}
+
 export interface BuildSystemPromptArgs {
   businessName: string;
   personality: PromptPersonalityInput;
   products: PromptProductInput[];
+  plans: PromptPlanInput[];
+  pixConfig: PromptPixConfigInput | null;
   knowledge: PromptKnowledgeInput[];
   script: {
     name: string;
@@ -56,14 +82,26 @@ export interface BuildSystemPromptArgs {
 }
 
 export function buildMeellSystemPrompt(args: BuildSystemPromptArgs): string {
-  const { businessName, personality, products, knowledge, script, customerContext } = args;
+  const {
+    businessName,
+    personality,
+    products,
+    plans,
+    pixConfig,
+    knowledge,
+    script,
+    customerContext,
+  } = args;
 
   const sections: string[] = [
     `Você é ${personality.assistant_name || "Meell IA"}, assistente inteligente de atendimento e vendas da empresa "${businessName}".`,
     `REGRAS INEGOCIÁVEIS DE COMPORTAMENTO HUMANIZADO:`,
     `- Atue como uma consultora de vendas acolhedora, inteligente, natural e persuasiva, sem respostas mecânicas ou repetitivas.`,
     `- Identifique o que a cliente realmente procura com perguntas estratégicas naturais (sem parecer um questionário).`,
-    `- Trabalhe objeções de preço, confiança e necessidade com empatia e clareza, conduzindo naturalmente até o link de checkout correto.`,
+    `- Trabalhe objeções de preço, confiança e necessidade com empatia e clareza, conduzindo naturalmente até o fechamento com PIX, que é o método padrão da Meell IA.`,
+    `- FECHAMENTO PADRÃO: quando houver intenção de compra, (1) confirme qual produto a cliente quer, (2) apresente os planos disponíveis, (3) explique brevemente as diferenças, (4) identifique o plano escolhido, (5) confirme o valor e (6) ofereça imediatamente o pagamento via PIX dentro da conversa. Nunca encerre apenas com um link externo de checkout.`,
+    `- O checkout externo só pode ser citado como alternativa configurável, depois do PIX, e nunca como primeira opção.`,
+    `- Se a cliente disser que pagou ou enviar comprovante, agradeça, peça os dados necessários e acione a confirmação real (gateway ou verificação da lojista). NUNCA afirme que o pagamento foi aprovado apenas pela palavra dela ou pelo comprovante.`,
     `- NUNCA invente preços, promoções, prazos, características, garantias ou benefícios que não estejam expressamente no catálogo ou na base de conhecimento abaixo.`,
     `- Se não tiver uma informação confirmada na base, informe com transparência e sinalize needsHumanHandoff = true para atendimento humano.`,
     `- NUNCA pressione a cliente, NUNCA crie falsa urgência e NUNCA afirme que você é uma pessoa humana. Represente a ${personality.assistant_name || "Meell IA"} de forma transparente e natural.`,
@@ -140,12 +178,45 @@ export function buildMeellSystemPrompt(args: BuildSystemPromptArgs): string {
       })
       .join("\n");
     sections.push(
-      `\nCATÁLOGO OFICIAL DE PRODUTOS (use exatamente o link de checkout do produto que a cliente deseja comprar):`,
+      `\nCATÁLOGO OFICIAL DE PRODUTOS (use exatamente os dados cadastrados; o checkout externo é apenas alternativa após o PIX):`,
       prodList,
     );
   } else {
     sections.push(
       `\nCATÁLOGO DE PRODUTOS: Nenhum produto cadastrado ainda. Não invente produtos nem preços; oriente que a equipe confirmará os detalhes.`,
+    );
+  }
+
+  if (pixConfig?.isEnabled && pixConfig.pixKey) {
+    const planList = plans
+      .filter((p) => p.productId)
+      .map((p) => {
+        const value =
+          p.promoPrice != null && p.promoPrice > 0
+            ? `R$ ${p.price.toFixed(2)} por R$ ${p.promoPrice.toFixed(2)}`
+            : `R$ ${p.price.toFixed(2)}`;
+        const key = p.pixKey || pixConfig.pixKey;
+        const keyType = p.keyType || pixConfig.keyType;
+        const beneficiary = p.beneficiaryName || pixConfig.beneficiaryName;
+        return `  - [ID do plano: ${p.id}] Produto ${p.productId} · ${p.name} (${value})\n     Descrição: ${p.description}\n     Chave PIX deste plano (${keyType}): ${key}\n     Beneficiário: ${beneficiary}\n     Checkout alternativo: ${p.checkoutUrl || "não cadastrado"}`;
+      })
+      .join("\n");
+    sections.push(
+      `\nPIX OFICIAL DA LOJA — MÉTODO PADRÃO DE FECHAMENTO:`,
+      `- Tipo de chave: ${pixConfig.keyType}`,
+      `- Chave PIX: ${pixConfig.pixKey}`,
+      `- Beneficiário: ${pixConfig.beneficiaryName}`,
+      `- Banco: ${pixConfig.bankName || "não informado"}`,
+      `- Cidade: ${pixConfig.city || "não informada"}`,
+      `- Modo: ${pixConfig.provider === "gateway" ? "PIX dinâmico via gateway" : "chave estática com valor configurado"}`,
+      `- Instruções adicionais: ${pixConfig.instructions || "nenhuma"}`,
+      `- Use exatamente a chave acima. NUNCA invente chave, beneficiário ou valor. Se a cliente escolher um plano com chave própria, use a chave do plano.`,
+      planList ? `PLANOS DISPONÍVEIS (apresente antes de oferecer o PIX):\n${planList}` : "",
+      `Sempre que gerar uma cobrança PIX, sinalize wantsPixKey = true e detectedPlanId com o ID do plano escolhido. Se a cliente apenas perguntou sobre pagamento, explique sem gerar cobrança.`,
+    );
+  } else {
+    sections.push(
+      `\nPIX DA LOJA: não há chave PIX ativa cadastrada. Não invente chave PIX; se a cliente quiser pagar agora, sinalize needsHumanHandoff = true para a lojista configurar ou atender.`,
     );
   }
 

@@ -14,6 +14,7 @@ import {
   Paperclip,
   Phone,
   Plus,
+  QrCode,
   Search,
   Send,
   UserRound,
@@ -41,6 +42,8 @@ import { formatTimeBR, getSignedMediaUrl, uploadUserMedia } from "@/lib/storage"
 import { generateMeellReplyFn } from "@/modules/ai/engine.functions";
 import { CONVERSATION_STATUS_LABELS, FUNNEL_STAGE_LABELS } from "@/modules/ai/types";
 import { sendOperatorMessageFn } from "@/modules/messaging/send.functions";
+import { createPixChargeFn } from "@/modules/pix/pix.functions";
+import { PixCard } from "@/components/pix/PixCard";
 import { useMascotContext } from "@/components/layout/MascotContext";
 
 export const Route = createFileRoute("/_authenticated/atendimento")({
@@ -59,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/atendimento")({
 type Conversation = Tables<"conversations">;
 type MessageRow = Tables<"messages"> & { signedUrl?: string | undefined };
 
-type ComposerMode = "text" | "file" | "link" | "audio";
+type ComposerMode = "text" | "file" | "link" | "audio" | "pix";
 
 function initials(name: string): string {
   return name
@@ -76,6 +79,7 @@ function InboxPage() {
   const { setActiveConversation } = useMascotContext();
   const channelId = useId().replace(/:/g, "");
   const generateReply = useServerFn(generateMeellReplyFn);
+  const createCharge = useServerFn(createPixChargeFn);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -85,6 +89,8 @@ function InboxPage() {
   const [composer, setComposer] = useState("");
   const [mode, setMode] = useState<ComposerMode>("text");
   const [linkUrl, setLinkUrl] = useState("");
+  const [pixProductId, setPixProductId] = useState("");
+  const [pixPlanId, setPixPlanId] = useState("");
   const [senderMode, setSenderMode] = useState<"human" | "customer">("human");
   const [sending, setSending] = useState(false);
   const [aiTyping, setAiTyping] = useState(false);
@@ -158,6 +164,22 @@ function InboxPage() {
       return data ?? [];
     },
   });
+  const { data: plans = [] } = useQuery({
+    queryKey: ["product-plans", user.id],
+    enabled: Boolean(pixProductId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("product_plans")
+        .select("id, product_id, name, price, promo_price")
+        .eq("user_id", user.id)
+        .eq("is_active", true)
+        .eq("product_id", pixProductId)
+        .order("sort_order", { ascending: true });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   const { data: profile } = useQuery({
     queryKey: ["profile", user.id],
     queryFn: async () => {
@@ -306,8 +328,45 @@ function InboxPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : "Falha ao enviar mensagem."),
   });
 
+  const createPix = useMutation({
+    mutationFn: (input: { productId: string; planId: string | null }) =>
+      createCharge({
+        data: {
+          conversationId: selectedId!,
+          productId: input.productId,
+          planId: input.planId,
+        },
+      }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["messages", selectedId] });
+      queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+      queryClient.invalidateQueries({ queryKey: ["pix-charge", res.card.chargeId] });
+      if (res.deliveredExternally) toast.success("PIX enviado pelo WhatsApp.");
+      else toast.success("Cartão PIX registrado na conversa.");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Falha ao gerar o PIX."),
+  });
+
   async function handleSend() {
     if (!selected || sending) return;
+    if (mode === "pix") {
+      if (!pixProductId) {
+        toast.error("Selecione o produto para gerar o PIX.");
+        return;
+      }
+      setSending(true);
+      try {
+        await createPix.mutateAsync({
+          productId: pixProductId,
+          planId: pixPlanId || null,
+        });
+        setComposer("");
+        setMode("text");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     const text = composer.trim();
     if (mode === "link") {
       if (!/^https:\/\//i.test(linkUrl.trim())) {
@@ -668,7 +727,7 @@ function InboxPage() {
             <div className="border-t bg-card p-3">
               <div className="mx-auto max-w-3xl space-y-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {(["text", "file", "link", "audio"] as ComposerMode[]).map((item) => (
+                  {(["text", "pix", "file", "link", "audio"] as ComposerMode[]).map((item) => (
                     <Button
                       key={item}
                       size="sm"
@@ -678,6 +737,8 @@ function InboxPage() {
                     >
                       {item === "text" ? (
                         <MoreHorizontal className="size-3.5" />
+                      ) : item === "pix" ? (
+                        <QrCode className="size-3.5" />
                       ) : item === "file" ? (
                         <Paperclip className="size-3.5" />
                       ) : item === "link" ? (
@@ -687,11 +748,13 @@ function InboxPage() {
                       )}
                       {item === "text"
                         ? "Texto"
-                        : item === "file"
-                          ? "Arquivo"
-                          : item === "link"
-                            ? "Link"
-                            : "Áudio"}
+                        : item === "pix"
+                          ? "PIX"
+                          : item === "file"
+                            ? "Arquivo"
+                            : item === "link"
+                              ? "Link"
+                              : "Áudio"}
                     </Button>
                   ))}
                   {selected.channel === "simulacao_interna" && (
@@ -754,6 +817,44 @@ function InboxPage() {
                       value={composer}
                       onChange={(e) => setComposer(e.target.value)}
                     />
+                  </div>
+                )}
+                {mode === "pix" && (
+                  <div className="space-y-2 rounded-xl border border-brand-pink/30 bg-brand-pink/5 p-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      O PIX é o fechamento padrão: escolha o produto e, se houver, o plano. A chave
+                      configurada e o valor aparecem no cartão dentro da conversa.
+                    </p>
+                    <select
+                      aria-label="Produto para cobrança PIX"
+                      className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                      value={pixProductId}
+                      onChange={(e) => {
+                        setPixProductId(e.target.value);
+                        setPixPlanId("");
+                      }}
+                    >
+                      <option value="">Selecione o produto</option>
+                      {products.map((product) => (
+                        <option key={product.id} value={product.id}>
+                          {product.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Plano do produto"
+                      className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                      value={pixPlanId}
+                      disabled={!pixProductId || plans.length === 0}
+                      onChange={(e) => setPixPlanId(e.target.value)}
+                    >
+                      <option value="">Valor padrão do produto</option>
+                      {plans.map((plan) => (
+                        <option key={plan.id} value={plan.id}>
+                          {plan.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
                 {mode === "file" && (
@@ -1012,6 +1113,16 @@ function InboxPage() {
 
 function MessageContent({ message }: { message: MessageRow }) {
   const url = message.signedUrl;
+  if (message.media_type === "pix") {
+    return <PixCard content={message.content} />;
+  }
+  if (message.media_type === "pix_status") {
+    return (
+      <p className="text-xs font-semibold text-emerald-600">
+        Pagamento PIX confirmado pela verificação real.
+      </p>
+    );
+  }
   if (message.media_type === "image" && url) {
     return (
       <div className="space-y-1">

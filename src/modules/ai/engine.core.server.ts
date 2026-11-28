@@ -6,6 +6,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateResponse, GatewayError, type ResponsesModels } from "@lovable.dev/ai-gateway";
 import type { Database } from "@/integrations/supabase/types";
+import { createPixCharge } from "@/modules/pix/server";
+import { parsePixCardPayload, type PixCardPayload } from "@/modules/pix/pix";
 import { buildMeellSystemPrompt } from "./prompt-builder";
 import type { ProductFaq, ScriptStep } from "./types";
 
@@ -45,12 +47,16 @@ export interface MeellReplyStructured {
     | "venda_concluida";
   detectedInterest: string;
   detectedProductId: string;
+  detectedPlanId: string;
+  wantsPixKey: boolean;
+  paymentClaim: boolean;
   needsHumanHandoff: boolean;
   handoffReason: string;
 }
 
 export interface GeneratedMeellReply {
   message: Record<string, unknown>;
+  pixCard?: PixCardPayload;
   needsHumanHandoff: boolean;
   handoffReason: string;
   detectedFunnelStage: string;
@@ -63,41 +69,44 @@ export async function generateAndStoreMeellReply(
   userId: string,
   model?: string,
 ): Promise<GeneratedMeellReply> {
-  const [convRes, msgsRes, profileRes, persRes, productsRes, kbRes] = await Promise.all([
-    supabase
-      .from("conversations")
-      .select("*")
-      .eq("id", conversationId)
-      .eq("user_id", userId)
-      .single(),
-    supabase
-      .from("messages")
-      .select("sender_type, content, media_type, media_name, created_at")
-      .eq("conversation_id", conversationId)
-      .eq("user_id", userId)
-      .order("created_at", { ascending: true })
-      .limit(80),
-    supabase
-      .from("profiles")
-      .select("business_name, ai_enabled, ai_model")
-      .eq("id", userId)
-      .maybeSingle(),
-    supabase.from("ai_personalities").select("*").eq("user_id", userId).maybeSingle(),
-    supabase
-      .from("products")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-      .limit(40),
-    supabase
-      .from("knowledge_items")
-      .select("title, category, content, external_url, file_name")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-      .limit(40),
-  ]);
+  const [convRes, msgsRes, profileRes, persRes, productsRes, kbRes, pixConfigRes, plansRes] =
+    await Promise.all([
+      supabase
+        .from("conversations")
+        .select("*")
+        .eq("id", conversationId)
+        .eq("user_id", userId)
+        .single(),
+      supabase
+        .from("messages")
+        .select("sender_type, content, media_type, media_name, created_at")
+        .eq("conversation_id", conversationId)
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true })
+        .limit(80),
+      supabase
+        .from("profiles")
+        .select("business_name, ai_enabled, ai_model")
+        .eq("id", userId)
+        .maybeSingle(),
+      supabase.from("ai_personalities").select("*").eq("user_id", userId).maybeSingle(),
+      supabase
+        .from("products")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(40),
+      supabase
+        .from("knowledge_items")
+        .select("title, category, content, external_url, file_name")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(40),
+      supabase.from("pix_configs").select("*").eq("user_id", userId).maybeSingle(),
+      supabase.from("product_plans").select("*").eq("user_id", userId).eq("is_active", true),
+    ]);
 
   if (convRes.error || !convRes.data) throw new Error("Conversa não encontrada.");
   const conversation = convRes.data;
@@ -156,10 +165,38 @@ export async function generateAndStoreMeellReply(
     materials_url: p.materials_url,
   }));
 
+  const plans = (plansRes.data ?? []).map((plan) => ({
+    id: plan.id,
+    productId: plan.product_id,
+    name: plan.name,
+    description: plan.description,
+    price: Number(plan.price ?? 0),
+    promoPrice: plan.promo_price != null ? Number(plan.promo_price) : null,
+    checkoutUrl: plan.checkout_url,
+    keyType: plan.key_type || pixConfigRes.data?.key_type || "",
+    pixKey: plan.pix_key || pixConfigRes.data?.pix_key || "",
+    beneficiaryName: plan.beneficiary_name || pixConfigRes.data?.beneficiary_name || "",
+  }));
+
+  const pixConfig = pixConfigRes.data
+    ? {
+        keyType: pixConfigRes.data.key_type,
+        pixKey: pixConfigRes.data.pix_key,
+        beneficiaryName: pixConfigRes.data.beneficiary_name,
+        bankName: pixConfigRes.data.bank_name,
+        city: pixConfigRes.data.city,
+        instructions: pixConfigRes.data.additional_instructions,
+        provider: pixConfigRes.data.provider,
+        isEnabled: pixConfigRes.data.is_enabled,
+      }
+    : null;
+
   const systemPrompt = buildMeellSystemPrompt({
     businessName: profileRes.data?.business_name || "Minha Loja",
     personality,
     products,
+    plans,
+    pixConfig,
     knowledge: kbRes.data ?? [],
     script: scriptData,
     customerContext: {
@@ -220,6 +257,9 @@ export async function generateAndStoreMeellReply(
               },
               detectedInterest: { type: "string" },
               detectedProductId: { type: "string" },
+              detectedPlanId: { type: "string" },
+              wantsPixKey: { type: "boolean" },
+              paymentClaim: { type: "boolean" },
               needsHumanHandoff: { type: "boolean" },
               handoffReason: { type: "string" },
             },
@@ -229,6 +269,9 @@ export async function generateAndStoreMeellReply(
               "detectedFunnelStage",
               "detectedInterest",
               "detectedProductId",
+              "detectedPlanId",
+              "wantsPixKey",
+              "paymentClaim",
               "needsHumanHandoff",
               "handoffReason",
             ],
@@ -241,9 +284,19 @@ export async function generateAndStoreMeellReply(
     const rawText = extractResponseText(aiRes.output);
     if (!rawText) throw new Error("A IA não retornou texto na resposta.");
     const parsed = JSON.parse(rawText) as MeellReplyStructured;
-    const validProduct = products.find((p) => p.id === parsed.detectedProductId);
+    const selectedPlan = plans.find((plan) => plan.id === parsed.detectedPlanId);
+    const validProduct =
+      products.find((p) => p.id === parsed.detectedProductId) ??
+      (selectedPlan ? products.find((p) => p.id === selectedPlan.productId) : undefined);
     const maxStep = scriptData ? Math.max(0, scriptData.steps.length - 1) : 0;
-    const boundedStep = Math.min(Math.max(0, parsed.nextScriptStep), maxStep);
+    const boundedStep = Math.min(Math.max(0, Number(parsed.nextScriptStep) || 0), maxStep);
+
+    let needsHandoff = parsed.needsHumanHandoff === true || parsed.paymentClaim === true;
+    let handoffReason =
+      parsed.handoffReason ||
+      (parsed.paymentClaim
+        ? "Cliente informou pagamento; confirmar no gateway ou no painel da lojista."
+        : "");
 
     const { data: savedMsg, error: msgErr } = await supabase
       .from("messages")
@@ -251,7 +304,7 @@ export async function generateAndStoreMeellReply(
         conversation_id: conversation.id,
         user_id: userId,
         sender_type: "ai",
-        content: parsed.reply,
+        content: parsed.reply || "",
         media_type: "text",
         delivery_status: "delivered",
         script_step_index: boundedStep,
@@ -262,22 +315,65 @@ export async function generateAndStoreMeellReply(
       throw new Error(`Erro ao salvar resposta da IA: ${msgErr?.message ?? "desconhecido"}`);
     }
 
-    const nextPotential =
-      validProduct != null
+    let pixCard: PixCardPayload | undefined;
+    let pixMessageCreatedAt = "";
+    const closingStage = ["fechamento", "checkout", "venda_concluida"].includes(
+      parsed.detectedFunnelStage,
+    );
+    const shouldOfferPix = Boolean(
+      validProduct && !needsHandoff && (parsed.wantsPixKey === true || closingStage),
+    );
+    const alreadyOfferedPix = (msgsRes.data ?? []).some((m) => {
+      if (m.media_type !== "pix") return false;
+      const previous = parsePixCardPayload(m.content);
+      if (!previous) return false;
+      const recent = Date.now() - new Date(m.created_at).getTime() < 30 * 60 * 1000;
+      return (
+        recent &&
+        previous.productId ===
+          (selectedPlan?.productId ?? validProduct?.id ?? previous.productId) &&
+        previous.planId === (selectedPlan?.id ?? previous.planId)
+      );
+    });
+
+    if (validProduct && shouldOfferPix && !alreadyOfferedPix) {
+      try {
+        const created = await createPixCharge(supabase, {
+          conversationId: conversation.id,
+          userId,
+          productId: validProduct.id,
+          planId: selectedPlan?.id ?? null,
+          source: "ai",
+        });
+        pixCard = created.card;
+        pixMessageCreatedAt = created.message.created_at;
+      } catch (pixError) {
+        needsHandoff = true;
+        handoffReason = `Não foi possível gerar o PIX automaticamente: ${
+          pixError instanceof Error ? pixError.message : "erro desconhecido"
+        }`;
+      }
+    }
+
+    const nextPotential = pixCard
+      ? pixCard.amount
+      : validProduct != null
         ? (validProduct.promo_price ?? validProduct.price)
         : Number(conversation.potential_value ?? 0);
     const updatePayload: Database["public"]["Tables"]["conversations"]["Update"] = {
       funnel_stage: parsed.detectedFunnelStage,
       current_script_step: boundedStep,
-      last_message_preview: parsed.reply.slice(0, 140),
-      last_message_at: savedMsg.created_at,
+      last_message_preview: pixCard
+        ? `PIX enviado: ${pixCard.productName}${pixCard.planName ? ` — ${pixCard.planName}` : ""}`
+        : (parsed.reply || "").slice(0, 140),
+      last_message_at: pixMessageCreatedAt || savedMsg.created_at,
       potential_value: nextPotential,
     };
-    if (parsed.detectedInterest.trim()) {
+    if (parsed.detectedInterest?.trim()) {
       updatePayload["interest_summary"] = parsed.detectedInterest.trim().slice(0, 220);
     }
     if (validProduct) updatePayload["interested_product_id"] = validProduct.id;
-    if (parsed.needsHumanHandoff) {
+    if (needsHandoff) {
       updatePayload["status"] = "aguardando";
       updatePayload["ai_auto_enabled"] = false;
     }
@@ -289,8 +385,9 @@ export async function generateAndStoreMeellReply(
 
     return {
       message: savedMsg as unknown as Record<string, unknown>,
-      needsHumanHandoff: parsed.needsHumanHandoff,
-      handoffReason: parsed.handoffReason,
+      ...(pixCard ? { pixCard } : {}),
+      needsHumanHandoff: needsHandoff,
+      handoffReason,
       detectedFunnelStage: parsed.detectedFunnelStage,
     };
   } catch (err) {
