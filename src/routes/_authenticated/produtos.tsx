@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ExternalLink,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Unlink,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -31,6 +41,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { deleteUserMedia, formatBRL, getSignedMediaUrl, uploadUserMedia } from "@/lib/storage";
 import type { ProductFaq } from "@/modules/ai/types";
+import { fetchVitrineProducts, resolveVitrineCatalog } from "@/modules/vitrine/client";
+import { findImportedProductByUrl } from "@/modules/vitrine/import";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({
@@ -58,6 +70,7 @@ interface ProductForm {
   complementary_notes: string;
   is_active: boolean;
   cover_image_path: string | null;
+  cover_image_url?: string | null;
 }
 
 const EMPTY_FORM: ProductForm = {
@@ -75,6 +88,7 @@ const EMPTY_FORM: ProductForm = {
   complementary_notes: "",
   is_active: true,
   cover_image_path: null,
+  cover_image_url: null,
 };
 
 function parseNumber(text: string): number {
@@ -99,6 +113,16 @@ function ProductsPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [vitrineInput, setVitrineInput] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [linkedVitrine, setLinkedVitrine] = useState<{ slug: string; storeName: string } | null>(
+    () => {
+      const slug = user.user_metadata?.vitrine_slug;
+      if (typeof slug !== "string" || !slug) return null;
+      const storeName = user.user_metadata?.vitrine_store_name;
+      return { slug, storeName: typeof storeName === "string" ? storeName : slug };
+    },
+  );
 
   const { data: products = [], isLoading } = useQuery({
     queryKey: ["products", user.id],
@@ -113,7 +137,9 @@ function ProductsPage() {
       return Promise.all(
         rows.map(async (row) => ({
           ...row,
-          coverSignedUrl: await getSignedMediaUrl(row.cover_image_path),
+          coverUrl: row.cover_image_path
+            ? await getSignedMediaUrl(row.cover_image_path)
+            : (row.cover_image_url ?? ""),
         })),
       );
     },
@@ -121,7 +147,7 @@ function ProductsPage() {
 
   useEffect(() => {
     if (!form?.cover_image_path) {
-      setCoverUrl("");
+      setCoverUrl(form?.cover_image_url ?? "");
       return;
     }
     let active = true;
@@ -131,10 +157,75 @@ function ProductsPage() {
     return () => {
       active = false;
     };
-  }, [form?.cover_image_path]);
+  }, [form?.cover_image_path, form?.cover_image_url]);
 
   function openNew() {
     setForm({ ...EMPTY_FORM, faqs: [] });
+  }
+
+  async function importFromVitrine() {
+    const raw = linkedVitrine?.slug ?? vitrineInput;
+    if (!raw.trim()) {
+      toast.error("Informe o link da sua vitrine para importar os produtos.");
+      return;
+    }
+    setImporting(true);
+    try {
+      const catalog = await resolveVitrineCatalog(raw);
+      const items = await fetchVitrineProducts(catalog.id, catalog.slug, user.id);
+      if (items.length === 0) {
+        throw new Error("Nenhum produto foi encontrado nessa vitrine.");
+      }
+
+      const { data: existing, error: readError } = await supabase
+        .from("products")
+        .select("id,checkout_url")
+        .eq("user_id", user.id);
+      if (readError) throw readError;
+
+      const known = (existing ?? []) as Array<{ id: string; checkout_url: string }>;
+      let created = 0;
+      let updated = 0;
+      for (const item of items) {
+        const match = findImportedProductByUrl(known, item.checkout_url);
+        const result = match
+          ? await supabase.from("products").update(item).eq("id", match.id).eq("user_id", user.id)
+          : await supabase.from("products").insert(item);
+        if (result.error) throw result.error;
+        if (match) updated += 1;
+        else created += 1;
+      }
+
+      if (!linkedVitrine || linkedVitrine.slug !== catalog.slug) {
+        const { error: linkError } = await supabase.auth.updateUser({
+          data: { vitrine_slug: catalog.slug, vitrine_store_name: catalog.storeName },
+        });
+        if (linkError) throw linkError;
+        setLinkedVitrine({ slug: catalog.slug, storeName: catalog.storeName });
+      }
+
+      setVitrineInput("");
+      queryClient.invalidateQueries({ queryKey: ["products", user.id] });
+      toast.success(
+        `${created} produto(s) importado(s) e ${updated} atualizado(s) da Vitrine Criativa.`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível importar os produtos.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function unlinkVitrine() {
+    const { error } = await supabase.auth.updateUser({
+      data: { vitrine_slug: null, vitrine_store_name: null },
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setLinkedVitrine(null);
+    toast.success("Vitrine desvinculada. Os produtos importados foram mantidos.");
   }
 
   function openEdit(product: (typeof products)[number]) {
@@ -154,6 +245,7 @@ function ProductsPage() {
       complementary_notes: product.complementary_notes,
       is_active: product.is_active,
       cover_image_path: product.cover_image_path,
+      cover_image_url: product.cover_image_url,
     });
   }
 
@@ -246,6 +338,85 @@ function ProductsPage() {
         </Button>
       </div>
 
+      <section className="meell-card space-y-3 p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-primary/10 p-2 text-primary">
+            <Link2 className="size-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display font-semibold">Vincular Vitrine Criativa</h2>
+              {linkedVitrine && <Badge variant="secondary">Vinculada</Badge>}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Cole o link da sua loja na Vitrine Criativa para puxar todos os produtos
+              automaticamente para a Meell IA. Produtos já importados são atualizados.
+            </p>
+          </div>
+        </div>
+
+        {linkedVitrine ? (
+          <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1 text-sm">
+              <span className="font-medium">{linkedVitrine.storeName}</span>
+              <span className="ml-2 text-muted-foreground">/c/{linkedVitrine.slug}</span>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <a
+                href={`https://vitrine.meellcriativa.workers.dev/c/${encodeURIComponent(linkedVitrine.slug)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink className="size-3.5" /> Abrir vitrine
+              </a>
+            </Button>
+            <Button
+              variant="brand"
+              size="sm"
+              disabled={importing}
+              onClick={() => void importFromVitrine()}
+            >
+              {importing ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3.5" />
+              )}
+              Atualizar produtos
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={importing}
+              onClick={() => void unlinkVitrine()}
+            >
+              <Unlink className="size-3.5" /> Desvincular
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row">
+            <Input
+              value={vitrineInput}
+              onChange={(e) => setVitrineInput(e.target.value)}
+              placeholder="https://vitrine.meellcriativa.workers.dev/c/sua-loja"
+              aria-label="Link da Vitrine Criativa"
+            />
+            <Button
+              variant="brand"
+              disabled={importing}
+              onClick={() => void importFromVitrine()}
+              className="shrink-0"
+            >
+              {importing ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Link2 className="size-4" />
+              )}
+              Vincular e importar
+            </Button>
+          </div>
+        )}
+      </section>
+
       {isLoading ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -267,9 +438,9 @@ function ProductsPage() {
           {products.map((product) => (
             <div key={product.id} className="meell-card overflow-hidden">
               <div className="flex h-40 items-center justify-center bg-secondary/40">
-                {product.coverSignedUrl ? (
+                {product.coverUrl ? (
                   <img
-                    src={product.coverSignedUrl}
+                    src={product.coverUrl}
                     alt={product.name}
                     className="size-full object-cover"
                   />
