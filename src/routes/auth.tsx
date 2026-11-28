@@ -23,6 +23,7 @@ function safeRedirectPath(raw: string | undefined): string {
   return raw;
 }
 
+// Login page: email/password and Google OAuth via Supabase.
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => authSearchSchema.parse(search),
   head: () => ({
