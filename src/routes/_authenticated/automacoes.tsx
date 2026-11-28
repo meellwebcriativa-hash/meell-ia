@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Clock, Loader2, Save } from "lucide-react";
+import { AlertCircle, Clock, Loader2, Play, Save } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { AUTOMATION_BLUEPRINTS } from "@/modules/automations/defaults";
+import { runFollowUpsFn } from "@/modules/automations/followup.functions";
 
 export const Route = createFileRoute("/_authenticated/automacoes")({
   head: () => ({
@@ -41,7 +43,9 @@ interface EditableAutomation {
 function AutomacoesPage() {
   const { user } = Route.useRouteContext();
   const queryClient = useQueryClient();
+  const runFollowUps = useServerFn(runFollowUpsFn);
   const [editing, setEditing] = useState<EditableAutomation | null>(null);
+  const [running, setRunning] = useState(false);
 
   const { data: savedRows = [] } = useQuery({
     queryKey: ["automations", user.id],
@@ -119,16 +123,49 @@ function AutomacoesPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : "Erro ao salvar automação."),
   });
 
+  async function executeFollowUps() {
+    setRunning(true);
+    try {
+      const result = await runFollowUps({ data: undefined });
+      if (result.errors.length > 0) {
+        toast.warning(
+          `${result.sent} follow-up(s) enviado(s), ${result.errors.length} falha(s). Verifique os eventos do WhatsApp.`,
+        );
+      } else {
+        toast.success(
+          `${result.sent} follow-up(s) enviado(s) de ${result.evaluated} regra(s)/conversa(s) avaliada(s).`,
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falha ao executar follow-ups.");
+    } finally {
+      setRunning(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-foreground sm:text-3xl">
-          Central de Automações
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Configure fluxos automáticos respeitando as políticas e permissões das integrações ativas.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-foreground sm:text-3xl">
+            Central de Automações
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Configure fluxos automáticos respeitando as políticas e permissões das integrações
+            ativas.
+          </p>
+        </div>
+        <Button variant="brand" disabled={running} onClick={() => void executeFollowUps()}>
+          {running ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+          Executar follow-ups
+        </Button>
       </div>
+      <p className="text-xs text-muted-foreground">
+        Follow-ups só disparam uma vez por nova mensagem e não enviam pelo WhatsApp fora da janela
+        de 24h da Meta. Para execução automática, configure o endpoint /api/public/followups/run com
+        CRON_SECRET.
+      </p>
 
       <div className="grid gap-4 md:grid-cols-2">
         {mergedList.map((item) => {
@@ -136,11 +173,16 @@ function AutomacoesPage() {
           const draft = isOpen ? editing : item;
 
           return (
-            <div key={item.automation_type} className="meell-card flex flex-col justify-between p-5">
+            <div
+              key={item.automation_type}
+              className="meell-card flex flex-col justify-between p-5"
+            >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-base font-bold text-foreground">{item.name}</h2>
+                    <h2 className="font-display text-base font-bold text-foreground">
+                      {item.name}
+                    </h2>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       {item.description}
                     </p>
@@ -182,9 +224,7 @@ function AutomacoesPage() {
                       <Textarea
                         rows={3}
                         value={draft.message_template}
-                        onChange={(e) =>
-                          setEditing({ ...draft, message_template: e.target.value })
-                        }
+                        onChange={(e) => setEditing({ ...draft, message_template: e.target.value })}
                       />
                     </div>
                     <div className="flex gap-2">

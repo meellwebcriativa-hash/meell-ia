@@ -26,7 +26,7 @@ function safeRedirectPath(raw: string | undefined): string {
 }
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search) => authSearchSchema.parse(search),
+  validateSearch: (search: Record<string, unknown>) => authSearchSchema.parse(search),
   head: () => ({
     meta: [
       { title: "Entrar — Meell IA" },
@@ -74,7 +74,11 @@ function AuthPage() {
     });
     setBusy(false);
     if (error) {
-      toast.error(error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : error.message);
+      toast.error(
+        error.message === "Invalid login credentials"
+          ? "E-mail ou senha incorretos."
+          : error.message,
+      );
       return;
     }
     toast.success("Bem-vinda de volta à Meell IA!");
@@ -105,7 +109,9 @@ function AuthPage() {
       toast.success("Conta criada com sucesso!");
       navigate({ to: targetPath, replace: true });
     } else {
-      toast.success("Cadastro realizado! Confira seu e-mail para confirmar a conta antes de entrar.");
+      toast.success(
+        "Cadastro realizado! Confira seu e-mail para confirmar a conta antes de entrar.",
+      );
       setTab("login");
     }
   }

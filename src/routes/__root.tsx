@@ -87,7 +87,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Central inteligente de atendimento humanizado, scripts de vendas, catálogo de produtos e base de conhecimento da Meell IA.",
       },
       { name: "author", content: "Meell IA" },
-      { property: "og:title", content: "Meell IA — Plataforma Inteligente de Atendimento e Vendas" },
+      {
+        property: "og:title",
+        content: "Meell IA — Plataforma Inteligente de Atendimento e Vendas",
+      },
       {
         property: "og:description",
         content:

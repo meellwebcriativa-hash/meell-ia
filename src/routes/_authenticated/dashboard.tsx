@@ -37,7 +37,10 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       { title: "Dashboard — Meell IA" },
       { name: "description", content: "Indicadores reais de atendimento e vendas da Meell IA." },
       { property: "og:title", content: "Dashboard — Meell IA" },
-      { property: "og:description", content: "Indicadores reais de atendimento e vendas da Meell IA." },
+      {
+        property: "og:description",
+        content: "Indicadores reais de atendimento e vendas da Meell IA.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -61,7 +64,11 @@ function DashboardPage() {
             .eq("user_id", user.id)
             .order("created_at", { ascending: false })
             .limit(500),
-          supabase.from("profiles").select("ai_enabled, business_name").eq("id", user.id).maybeSingle(),
+          supabase
+            .from("profiles")
+            .select("ai_enabled, business_name")
+            .eq("id", user.id)
+            .maybeSingle(),
           supabase
             .from("whatsapp_connections")
             .select("status, connected_phone")
@@ -266,7 +273,11 @@ function DashboardPage() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="label" tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 12 }}
+                  stroke="var(--muted-foreground)"
+                />
                 <Tooltip />
                 <Area
                   type="monotone"
@@ -396,11 +407,7 @@ function DashboardPage() {
               count={data?.productsCount ?? 0}
               to="/produtos"
             />
-            <ReadinessItem
-              label="Scripts de venda"
-              count={data?.scriptsCount ?? 0}
-              to="/scripts"
-            />
+            <ReadinessItem label="Scripts de venda" count={data?.scriptsCount ?? 0} to="/scripts" />
             <ReadinessItem
               label="Itens na base de conhecimento"
               count={data?.knowledgeCount ?? 0}

@@ -52,10 +52,13 @@ export async function deleteUserMedia(path: string | null | undefined): Promise<
 export function formatBRL(value: number | string | null | undefined): string {
   const num = typeof value === "string" ? Number(value) : (value ?? 0);
   if (!Number.isFinite(num)) return "R$ 0,00";
+  // Intl usa NBSP (U+00A0) como separador; normalizamos para espaço comum.
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-  }).format(num);
+  })
+    .format(num)
+    .replace(/\u00a0/g, " ");
 }
 
 export function formatTimeBR(iso: string | null | undefined): string {

@@ -94,7 +94,9 @@ export function MascotWidget({
               <div>
                 <p className="font-display text-sm font-bold leading-tight">{assistantName}</p>
                 <p className="text-xs text-primary-foreground/85">
-                  {isEffectivelyOn ? "Atendimento automático ativo" : "Atendimento automático pausado"}
+                  {isEffectivelyOn
+                    ? "Atendimento automático ativo"
+                    : "Atendimento automático pausado"}
                 </p>
               </div>
             </div>

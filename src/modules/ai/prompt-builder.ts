@@ -90,7 +90,9 @@ export function buildMeellSystemPrompt(args: BuildSystemPromptArgs): string {
     `\nCONTEXTO DA CLIENTE ATUAL:`,
     `- Nome: ${customerContext.customerName}`,
     `- Etapa atual do funil: ${customerContext.funnelStage}`,
-    customerContext.interestSummary ? `- Interesse identificado: ${customerContext.interestSummary}` : "",
+    customerContext.interestSummary
+      ? `- Interesse identificado: ${customerContext.interestSummary}`
+      : "",
     customerContext.notes ? `- Observações internas: ${customerContext.notes}` : "",
   );
 

@@ -23,7 +23,10 @@ export const Route = createFileRoute("/_authenticated/personalidade")({
       { title: "Personalidade da Meell — Meell IA" },
       { name: "description", content: "Configure o tom de voz, estilo e regras da Meell IA." },
       { property: "og:title", content: "Personalidade da Meell — Meell IA" },
-      { property: "og:description", content: "Configure o tom de voz, estilo e regras da Meell IA." },
+      {
+        property: "og:description",
+        content: "Configure o tom de voz, estilo e regras da Meell IA.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -109,7 +112,8 @@ function PersonalidadePage() {
             Personalidade da Meell
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Defina como a IA conversa, apresenta produtos, quebra objeções e segue regras da sua marca.
+            Defina como a IA conversa, apresenta produtos, quebra objeções e segue regras da sua
+            marca.
           </p>
         </div>
         <Button
@@ -242,9 +246,7 @@ function PersonalidadePage() {
             id="product-style"
             rows={3}
             value={form.product_presentation_style}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, product_presentation_style: e.target.value }))
-            }
+            onChange={(e) => setForm((f) => ({ ...f, product_presentation_style: e.target.value }))}
           />
         </div>
 

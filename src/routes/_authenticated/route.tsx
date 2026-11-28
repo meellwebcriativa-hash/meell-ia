@@ -4,7 +4,7 @@ import { AppShell } from "@/components/layout/AppShell";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async ({ location }) => {
+  beforeLoad: async ({ location }: { location: { pathname: string } }) => {
     const {
       data: { user },
     } = await supabase.auth.getUser();

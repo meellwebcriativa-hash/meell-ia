@@ -74,7 +74,9 @@ interface SidebarInnerProps {
 function AppSidebarInner({ mascotUrl, businessName, userEmail, onSignOut }: SidebarInnerProps) {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const pathname = useRouterState({
+    select: (s: { location: { pathname: string } }) => s.location.pathname,
+  });
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border bg-sidebar">
@@ -181,11 +183,7 @@ export function AppShell({ userId, userEmail, children }: AppShellProps) {
           .select("assistant_name")
           .eq("user_id", userId)
           .maybeSingle(),
-        supabase
-          .from("whatsapp_connections")
-          .select("status")
-          .eq("user_id", userId)
-          .maybeSingle(),
+        supabase.from("whatsapp_connections").select("status").eq("user_id", userId).maybeSingle(),
       ]);
 
       const mascotSignedUrl = profile?.mascot_path

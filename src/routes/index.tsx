@@ -24,7 +24,10 @@ export const Route = createFileRoute("/")({
         content:
           "Plataforma SaaS completa da Meell IA: central de atendimento estilo WhatsApp Web, scripts de venda, catálogo com checkout individual e cérebro de conhecimento.",
       },
-      { property: "og:title", content: "Meell IA — Plataforma Inteligente de Atendimento e Vendas" },
+      {
+        property: "og:title",
+        content: "Meell IA — Plataforma Inteligente de Atendimento e Vendas",
+      },
       {
         property: "og:description",
         content:
@@ -123,13 +126,15 @@ function HomeEntrance() {
       <section className="relative overflow-hidden border-b bg-gradient-to-b from-brand-lilac/45 via-background to-background">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20 lg:px-8">
           <div className="space-y-6 lg:col-span-6">
-            <Badge variant="secondary" className="rounded-full px-3.5 py-1 text-xs font-semibold text-primary">
+            <Badge
+              variant="secondary"
+              className="rounded-full px-3.5 py-1 text-xs font-semibold text-primary"
+            >
               Plataforma SaaS de Atendimento e Vendas
             </Badge>
 
             <h1 className="font-display text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-6xl leading-[1.08]">
-              Sua vendedora inteligente que{" "}
-              <span className="text-primary">acolhe, encanta</span> e{" "}
+              Sua vendedora inteligente que <span className="text-primary">acolhe, encanta</span> e{" "}
               <span className="text-brand-pink">conduz até a compra</span>.
             </h1>
 
@@ -204,7 +209,10 @@ function HomeEntrance() {
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {HIGHLIGHTS.map((item) => (
-            <div key={item.title} className="meell-card p-6 transition-transform hover:-translate-y-0.5">
+            <div
+              key={item.title}
+              className="meell-card p-6 transition-transform hover:-translate-y-0.5"
+            >
               <div className="mb-4 inline-flex size-11 items-center justify-center rounded-xl bg-brand-lilac text-primary">
                 <item.icon className="size-5" />
               </div>

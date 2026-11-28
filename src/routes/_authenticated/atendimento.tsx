@@ -1,0 +1,1080 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  Bot,
+  CircleStop,
+  FileText,
+  ImageIcon,
+  Link2,
+  Loader2,
+  Mic,
+  MoreHorizontal,
+  Paperclip,
+  Phone,
+  Plus,
+  Search,
+  Send,
+  UserRound,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { formatTimeBR, getSignedMediaUrl, uploadUserMedia } from "@/lib/storage";
+import { generateMeellReplyFn } from "@/modules/ai/engine.functions";
+import { CONVERSATION_STATUS_LABELS, FUNNEL_STAGE_LABELS } from "@/modules/ai/types";
+import { sendOperatorMessageFn } from "@/modules/messaging/send.functions";
+import { useMascotContext } from "@/components/layout/MascotContext";
+
+export const Route = createFileRoute("/_authenticated/atendimento")({
+  head: () => ({
+    meta: [
+      { title: "Central de Atendimento — Meell IA" },
+      {
+        name: "description",
+        content: "Atendimento estilo WhatsApp Web com IA, mídia e histórico real.",
+      },
+    ],
+  }),
+  component: InboxPage,
+});
+
+type Conversation = Tables<"conversations">;
+type MessageRow = Tables<"messages"> & { signedUrl?: string | undefined };
+
+type ComposerMode = "text" | "file" | "link" | "audio";
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function InboxPage() {
+  const { user } = Route.useRouteContext();
+  const queryClient = useQueryClient();
+  const { setActiveConversation } = useMascotContext();
+  const channelId = useId().replace(/:/g, "");
+  const generateReply = useServerFn(generateMeellReplyFn);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"todas" | "em_atendimento" | "aguardando">(
+    "todas",
+  );
+  const [composer, setComposer] = useState("");
+  const [mode, setMode] = useState<ComposerMode>("text");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [senderMode, setSenderMode] = useState<"human" | "customer">("human");
+  const [sending, setSending] = useState(false);
+  const [aiTyping, setAiTyping] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [newOpen, setNewOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const { data: conversations = [], isLoading: loadingConversations } = useQuery({
+    queryKey: ["conversations", user.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("conversations")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("last_message_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const selected = useMemo(
+    () => conversations.find((c) => c.id === selectedId) ?? null,
+    [conversations, selectedId],
+  );
+
+  const { data: messages = [], isLoading: loadingMessages } = useQuery({
+    queryKey: ["messages", selectedId],
+    enabled: Boolean(selectedId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", selectedId!)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true })
+        .limit(300);
+      if (error) throw error;
+      const rows = data ?? [];
+      return Promise.all(
+        rows.map(async (row) => ({
+          ...row,
+          signedUrl: row.media_path
+            ? await getSignedMediaUrl(row.media_path)
+            : row.media_url || undefined,
+        })),
+      );
+    },
+  });
+
+  const { data: scripts = [] } = useQuery({
+    queryKey: ["scripts", user.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("sales_scripts")
+        .select("id, name")
+        .eq("user_id", user.id);
+      return data ?? [];
+    },
+  });
+  const { data: products = [] } = useQuery({
+    queryKey: ["products", user.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("products").select("id, name").eq("user_id", user.id);
+      return data ?? [];
+    },
+  });
+  const { data: profile } = useQuery({
+    queryKey: ["profile", user.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("ai_enabled")
+        .eq("id", user.id)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  // Realtime: conversas da loja + mensagens da conversa aberta (sem canais duplicados).
+  useEffect(() => {
+    const channel = supabase.channel(`meell-inbox-${user.id}-${channelId}`);
+    channel
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "conversations", filter: `user_id=eq.${user.id}` },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `user_id=eq.${user.id}` },
+        (payload) => {
+          const row = payload.new as MessageRow;
+          if (row.conversation_id === selectedId) {
+            queryClient.invalidateQueries({ queryKey: ["messages", selectedId] });
+            if (row.sender_type === "customer" && profile?.ai_enabled !== false) {
+              setAiTyping(true);
+              window.setTimeout(() => setAiTyping(false), 1400);
+            }
+          }
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user.id, channelId, selectedId, profile?.ai_enabled, queryClient]);
+
+  useEffect(() => {
+    if (!selected) {
+      setActiveConversation(null);
+      return;
+    }
+    setActiveConversation({
+      conversationId: selected.id,
+      customerName: selected.customer_name,
+      funnelStage: selected.funnel_stage,
+      aiAutoEnabled: selected.ai_auto_enabled,
+      onToggleConversationAi: (enabled) => {
+        void supabase
+          .from("conversations")
+          .update({ ai_auto_enabled: enabled })
+          .eq("id", selected.id)
+          .eq("user_id", user.id)
+          .then(({ error }) => {
+            if (error) toast.error(error.message);
+            else queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+          });
+      },
+      onTakeOverManual: () => {
+        void supabase
+          .from("conversations")
+          .update({ ai_auto_enabled: false, status: "em_atendimento" })
+          .eq("id", selected.id)
+          .eq("user_id", user.id)
+          .then(() => queryClient.invalidateQueries({ queryKey: ["conversations", user.id] }));
+      },
+      onInsertSuggestion: (text) => {
+        setComposer(text);
+        setMode("text");
+      },
+    });
+    return () => setActiveConversation(null);
+  }, [
+    selected?.id,
+    selected?.customer_name,
+    selected?.funnel_stage,
+    selected?.ai_auto_enabled,
+    setActiveConversation,
+    user.id,
+    queryClient,
+  ]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length, aiTyping]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const filteredConversations = conversations.filter((c) => {
+    const matchesSearch = `${c.customer_name} ${c.customer_phone} ${c.last_message_preview}`
+      .toLowerCase()
+      .includes(search.toLowerCase());
+    const matchesStatus = statusFilter === "todas" || c.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  async function insertCustomerMessage(text: string) {
+    if (!selected) return;
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: selected.id,
+      user_id: user.id,
+      sender_type: "customer",
+      content: text,
+      media_type: "text",
+      delivery_status: "delivered",
+    });
+    if (error) throw error;
+    await supabase
+      .from("conversations")
+      .update({
+        last_message_preview: text.slice(0, 140),
+        last_message_at: new Date().toISOString(),
+        unread_count: 0,
+      })
+      .eq("id", selected.id)
+      .eq("user_id", user.id);
+    queryClient.invalidateQueries({ queryKey: ["messages", selected.id] });
+    queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+  }
+
+  const sendViaOperator = useMutation({
+    mutationFn: (input: {
+      content: string;
+      mediaType: "text" | "image" | "video" | "audio" | "document" | "link";
+      mediaPath?: string | null;
+      mediaUrl?: string | null;
+      mediaName?: string | null;
+      audioDurationSeconds?: number | null;
+    }) => sendOperatorMessageFn({ data: { conversationId: selectedId!, ...input } }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["messages", selectedId] });
+      queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+      if (res.deliveredExternally) toast.success("Mensagem enviada pelo WhatsApp.");
+      else toast.success("Mensagem registrada no atendimento interno.");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Falha ao enviar mensagem."),
+  });
+
+  async function handleSend() {
+    if (!selected || sending) return;
+    const text = composer.trim();
+    if (mode === "link") {
+      if (!/^https:\/\//i.test(linkUrl.trim())) {
+        toast.error("Informe um link válido começando com https://.");
+        return;
+      }
+    }
+    if (!text && (mode === "text" || mode === "link") && !linkUrl.trim()) {
+      toast.error("Escreva uma mensagem antes de enviar.");
+      return;
+    }
+    setSending(true);
+    try {
+      if (selected.channel !== "simulacao_interna" || senderMode === "human") {
+        await sendViaOperator.mutateAsync({
+          content: text || (mode === "link" ? "Confira este link:" : ""),
+          mediaType: mode === "link" ? "link" : "text",
+          mediaUrl: mode === "link" ? linkUrl.trim() : null,
+        });
+      } else {
+        await insertCustomerMessage(text);
+        if (selected.ai_auto_enabled && profile?.ai_enabled !== false) {
+          setAiTyping(true);
+          try {
+            const reply = await generateReply({ data: { conversationId: selected.id } });
+            if (reply.needsHumanHandoff) {
+              toast.info(
+                `Encaminhado para humano: ${reply.handoffReason || "fora da base conhecida"}`,
+              );
+            }
+            queryClient.invalidateQueries({ queryKey: ["messages", selected.id] });
+            queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "A IA não conseguiu responder.");
+          } finally {
+            setAiTyping(false);
+          }
+        }
+      }
+      setComposer("");
+      setLinkUrl("");
+      setMode("text");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleAttachment(file: File | undefined) {
+    if (!file || !selected) return;
+    setSending(true);
+    try {
+      const uploaded = await uploadUserMedia({ userId: user.id, folder: "chat", file });
+      const mediaType: "image" | "video" | "audio" | "document" = file.type.startsWith("image/")
+        ? "image"
+        : file.type.startsWith("video/")
+          ? "video"
+          : file.type.startsWith("audio/")
+            ? "audio"
+            : "document";
+      await sendViaOperator.mutateAsync({
+        content: composer.trim() || file.name,
+        mediaType,
+        mediaPath: uploaded.path,
+        mediaName: file.name,
+      });
+      setComposer("");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function toggleRecording() {
+    if (recording) {
+      mediaRecorderRef.current?.stop();
+      setRecording(false);
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      return;
+    }
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      toast.error("Este navegador não suporta gravação de áudio.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      setRecordSeconds(0);
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size === 0) return;
+        const file = new File([blob], `audio-${Date.now()}.webm`, { type: blob.type });
+        await handleAttachment(file);
+      };
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+      setRecording(true);
+      timerRef.current = window.setInterval(() => setRecordSeconds((s) => s + 1), 1000);
+    } catch {
+      toast.error("Permissão de microfone negada ou indisponível.");
+    }
+  }
+
+  const createConversation = useMutation({
+    mutationFn: async () => {
+      if (!newName.trim()) throw new Error("Informe o nome da cliente.");
+      const { data, error } = await supabase
+        .from("conversations")
+        .insert({
+          user_id: user.id,
+          customer_name: newName.trim(),
+          customer_phone: newPhone.replace(/\D/g, ""),
+          channel: "simulacao_interna",
+        })
+        .select("id")
+        .single();
+      if (error) throw error;
+      return data.id;
+    },
+    onSuccess: (id) => {
+      queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+      setSelectedId(id);
+      setNewOpen(false);
+      setNewName("");
+      setNewPhone("");
+      toast.success("Conversa interna criada.");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Erro ao criar conversa."),
+  });
+
+  const updateConversation = useCallback(
+    async (patch: Partial<Conversation>) => {
+      if (!selected) return;
+      const { error } = await supabase
+        .from("conversations")
+        .update(patch)
+        .eq("id", selected.id)
+        .eq("user_id", user.id);
+      if (error) toast.error(error.message);
+      else queryClient.invalidateQueries({ queryKey: ["conversations", user.id] });
+    },
+    [selected, user.id, queryClient],
+  );
+
+  return (
+    <div className="flex h-[calc(100vh-3.5rem)] min-h-[560px] w-full overflow-hidden">
+      {/* Coluna 1 — conversas */}
+      <aside className="flex w-full shrink-0 flex-col border-r bg-card md:w-80 lg:w-96">
+        <div className="space-y-3 border-b p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display font-bold">Conversas</h2>
+            <Button size="sm" variant="brand" onClick={() => setNewOpen(true)}>
+              <Plus className="size-3.5" /> Nova
+            </Button>
+          </div>
+          <div className="relative">
+            <Search className="absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="pl-8"
+              placeholder="Buscar conversa..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="flex gap-1">
+            {(["todas", "em_atendimento", "aguardando"] as const).map((status) => (
+              <Button
+                key={status}
+                size="sm"
+                variant={statusFilter === status ? "secondary" : "ghost"}
+                className="flex-1 text-[11px]"
+                onClick={() => setStatusFilter(status)}
+              >
+                {status === "todas"
+                  ? "Todas"
+                  : status === "em_atendimento"
+                    ? "Ativas"
+                    : "Aguardando"}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {loadingConversations ? (
+            <div className="space-y-2 p-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-16 animate-pulse rounded-xl bg-secondary/50" />
+              ))}
+            </div>
+          ) : filteredConversations.length === 0 ? (
+            <p className="p-6 text-center text-xs text-muted-foreground">
+              Nenhuma conversa encontrada.
+            </p>
+          ) : (
+            filteredConversations.map((conversation) => (
+              <button
+                key={conversation.id}
+                type="button"
+                onClick={() => setSelectedId(conversation.id)}
+                className={`flex w-full items-start gap-3 border-b p-3 text-left transition-colors ${selectedId === conversation.id ? "bg-brand-lilac/60" : "hover:bg-secondary/60"}`}
+              >
+                <Avatar className="size-10">
+                  <AvatarFallback className="bg-brand-lilac text-xs font-bold text-primary">
+                    {initials(conversation.customer_name)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-semibold">{conversation.customer_name}</p>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                      {formatTimeBR(conversation.last_message_at)}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {conversation.last_message_preview || "Sem mensagens ainda"}
+                  </p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <Badge variant="secondary" className="text-[10px]">
+                      {FUNNEL_STAGE_LABELS[conversation.funnel_stage] ?? conversation.funnel_stage}
+                    </Badge>
+                    {conversation.unread_count > 0 && (
+                      <Badge className="text-[10px]">{conversation.unread_count}</Badge>
+                    )}
+                  </div>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      </aside>
+
+      {/* Coluna 2 — conversa */}
+      <section className="flex min-w-0 flex-1 flex-col">
+        {!selected ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+            <div className="flex size-16 items-center justify-center rounded-2xl bg-brand-lilac">
+              <Bot className="size-8 text-primary" />
+            </div>
+            <p className="font-display text-lg font-bold">Selecione uma conversa</p>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              As mensagens, anexos e o contexto da cliente aparecem aqui. Crie uma conversa interna
+              para testar o atendimento com a Meell IA.
+            </p>
+            <Button variant="outline" onClick={() => setNewOpen(true)}>
+              <Plus className="size-4" /> Nova conversa
+            </Button>
+          </div>
+        ) : (
+          <>
+            <header className="flex items-center gap-3 border-b bg-card px-4 py-2.5">
+              <Avatar className="size-9">
+                <AvatarFallback className="bg-brand-lilac text-xs font-bold text-primary">
+                  {initials(selected.customer_name)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold">{selected.customer_name}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {selected.channel === "whatsapp" ? "WhatsApp Business" : "Atendimento interno"}
+                  {" · "}
+                  {CONVERSATION_STATUS_LABELS[selected.status] ?? selected.status}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                  IA nesta conversa
+                </span>
+                <Switch
+                  checked={selected.ai_auto_enabled}
+                  onCheckedChange={(v) => void updateConversation({ ai_auto_enabled: v })}
+                  aria-label="Ativar IA na conversa"
+                />
+              </div>
+            </header>
+
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top_left,rgba(240,225,255,0.35),transparent_45%)] p-4">
+              <div className="mx-auto max-w-3xl space-y-3">
+                <p className="text-center text-[11px] text-muted-foreground">
+                  Histórico real da conversa ·{" "}
+                  {new Date(selected.created_at).toLocaleDateString("pt-BR")}
+                </p>
+                {loadingMessages ? (
+                  <div className="space-y-2">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i} className="h-12 animate-pulse rounded-xl bg-secondary/50" />
+                    ))}
+                  </div>
+                ) : messages.length === 0 ? (
+                  <p className="py-10 text-center text-xs text-muted-foreground">
+                    Nenhuma mensagem trocada. Envie a primeira mensagem abaixo.
+                  </p>
+                ) : (
+                  messages.map((message) => {
+                    const outbound = message.sender_type !== "customer";
+                    return (
+                      <div
+                        key={message.id}
+                        className={`flex ${outbound ? "justify-end" : "justify-start"}`}
+                      >
+                        <div
+                          className={`max-w-[85%] space-y-1 rounded-2xl px-3 py-2 text-sm shadow-xs sm:max-w-[70%] ${
+                            outbound
+                              ? "rounded-br-sm bg-brand-lilac text-foreground"
+                              : "rounded-bl-sm bg-card text-card-foreground"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground">
+                            {message.sender_type === "ai" ? (
+                              <Bot className="size-3" />
+                            ) : message.sender_type === "human" ? (
+                              <UserRound className="size-3" />
+                            ) : null}
+                            <span>
+                              {message.sender_type === "ai"
+                                ? "Meell IA"
+                                : message.sender_type === "human"
+                                  ? "Você"
+                                  : selected.customer_name}
+                            </span>
+                          </div>
+                          <MessageContent message={message} />
+                          <div className="flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
+                            {formatTimeBR(message.created_at)}
+                            {message.delivery_status === "failed" && (
+                              <span className="text-destructive">· falha no envio</span>
+                            )}
+                            {message.delivery_status === "sending" && (
+                              <Loader2 className="size-3 animate-spin" />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                {(aiTyping || sendViaOperator.isPending) && (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Bot className="size-4 text-primary" />
+                    {aiTyping ? "Meell IA está digitando..." : "Enviando..."}
+                    <span className="flex gap-0.5">
+                      {[0, 1, 2].map((i) => (
+                        <span
+                          key={i}
+                          className="size-1 animate-bounce rounded-full bg-primary"
+                          style={{ animationDelay: `${i * 120}ms` }}
+                        />
+                      ))}
+                    </span>
+                  </div>
+                )}
+                <div ref={bottomRef} />
+              </div>
+            </div>
+
+            <div className="border-t bg-card p-3">
+              <div className="mx-auto max-w-3xl space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(["text", "file", "link", "audio"] as ComposerMode[]).map((item) => (
+                    <Button
+                      key={item}
+                      size="sm"
+                      variant={mode === item ? "secondary" : "ghost"}
+                      onClick={() => setMode(item)}
+                      className="text-[11px]"
+                    >
+                      {item === "text" ? (
+                        <MoreHorizontal className="size-3.5" />
+                      ) : item === "file" ? (
+                        <Paperclip className="size-3.5" />
+                      ) : item === "link" ? (
+                        <Link2 className="size-3.5" />
+                      ) : (
+                        <Mic className="size-3.5" />
+                      )}
+                      {item === "text"
+                        ? "Texto"
+                        : item === "file"
+                          ? "Arquivo"
+                          : item === "link"
+                            ? "Link"
+                            : "Áudio"}
+                    </Button>
+                  ))}
+                  {selected.channel === "simulacao_interna" && (
+                    <div className="ml-auto flex items-center gap-1.5 rounded-full border px-2 py-1 text-[10px]">
+                      <span
+                        className={
+                          senderMode === "human"
+                            ? "font-bold text-primary"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        Atendente
+                      </span>
+                      <Switch
+                        checked={senderMode === "customer"}
+                        onCheckedChange={(v) => setSenderMode(v ? "customer" : "human")}
+                        aria-label=" alternar para simular cliente"
+                      />
+                      <span
+                        className={
+                          senderMode === "customer"
+                            ? "font-bold text-primary"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        Cliente (teste IA)
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {mode === "text" && (
+                  <Textarea
+                    rows={2}
+                    placeholder={
+                      senderMode === "customer"
+                        ? "Digite como a cliente para testar a IA..."
+                        : "Escreva sua mensagem..."
+                    }
+                    value={composer}
+                    onChange={(e) => setComposer(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void handleSend();
+                      }
+                    }}
+                  />
+                )}
+                {mode === "link" && (
+                  <div className="space-y-2">
+                    <Input
+                      type="text"
+                      placeholder="https://..."
+                      value={linkUrl}
+                      onChange={(e) => setLinkUrl(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Legenda (opcional)"
+                      value={composer}
+                      onChange={(e) => setComposer(e.target.value)}
+                    />
+                  </div>
+                )}
+                {mode === "file" && (
+                  <div className="space-y-2">
+                    <Input
+                      id="chat-file"
+                      type="file"
+                      onChange={(e) => void handleAttachment(e.target.files?.[0])}
+                    />
+                    <Input
+                      placeholder="Legenda (opcional)"
+                      value={composer}
+                      onChange={(e) => setComposer(e.target.value)}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      Imagens, vídeos, áudios e documentos até 25 MB, enviados ao bucket privado e
+                      entregues por link assinado.
+                    </p>
+                  </div>
+                )}
+                {mode === "audio" && (
+                  <div className="flex items-center gap-3 rounded-xl border p-3">
+                    <Button
+                      variant={recording ? "destructive" : "brand"}
+                      size="sm"
+                      onClick={() => void toggleRecording()}
+                    >
+                      {recording ? <CircleStop className="size-4" /> : <Mic className="size-4" />}
+                      {recording ? "Parar e enviar" : "Gravar áudio"}
+                    </Button>
+                    {recording && (
+                      <span className="flex items-center gap-1.5 text-xs text-destructive">
+                        <span className="size-2 animate-pulse rounded-full bg-destructive" />
+                        Gravando {String(Math.floor(recordSeconds / 60)).padStart(2, "0")}:
+                        {String(recordSeconds % 60).padStart(2, "0")}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] text-muted-foreground">
+                    {selected.channel === "whatsapp"
+                      ? "Mensagens reais são enviadas via Cloud API; falhas são marcadas no histórico."
+                      : "Conversa interna: o modo Cliente testa o motor de IA com dados reais."}
+                  </p>
+                  <Button
+                    variant="brand"
+                    size="sm"
+                    disabled={sending}
+                    onClick={() => void handleSend()}
+                  >
+                    {sending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Send className="size-4" />
+                    )}
+                    Enviar
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Coluna 3 — contexto da cliente */}
+      {selected && (
+        <aside className="hidden w-72 shrink-0 overflow-y-auto border-l bg-card p-4 xl:block">
+          <div className="space-y-4">
+            <div className="text-center">
+              <Avatar className="mx-auto size-14">
+                <AvatarFallback className="bg-brand-lilac text-sm font-bold text-primary">
+                  {initials(selected.customer_name)}
+                </AvatarFallback>
+              </Avatar>
+              <p className="mt-2 font-display font-bold">{selected.customer_name}</p>
+              <p className="text-xs text-muted-foreground">
+                {selected.customer_phone || "Sem telefone"}
+              </p>
+              {selected.customer_phone && (
+                <Button size="sm" variant="outline" className="mt-2" asChild>
+                  <a
+                    href={`https://wa.me/${selected.customer_phone.replace(/\D/g, "")}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Phone className="size-3.5" /> Abrir WhatsApp
+                  </a>
+                </Button>
+              )}
+            </div>
+
+            <div className="space-y-2 border-t pt-3">
+              <Label>Etapa do funil</Label>
+              <select
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+                value={selected.funnel_stage}
+                onChange={(e) => void updateConversation({ funnel_stage: e.target.value })}
+              >
+                {Object.entries(FUNNEL_STAGE_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <Label>Status</Label>
+              <select
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+                value={selected.status}
+                onChange={(e) => void updateConversation({ status: e.target.value })}
+              >
+                {Object.entries(CONVERSATION_STATUS_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <Label>Script ativo</Label>
+              <select
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+                value={selected.active_script_id ?? ""}
+                onChange={(e) =>
+                  void updateConversation({
+                    active_script_id: e.target.value || null,
+                    current_script_step: 0,
+                  })
+                }
+              >
+                <option value="">Nenhum</option>
+                {scripts.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <Label>Produto de interesse</Label>
+              <select
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+                value={selected.interested_product_id ?? ""}
+                onChange={(e) =>
+                  void updateConversation({ interested_product_id: e.target.value || null })
+                }
+              >
+                <option value="">Nenhum</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2 border-t pt-3">
+              <Label>Interesse identificado</Label>
+              <p className="rounded-lg bg-secondary/50 p-2 text-xs text-muted-foreground">
+                {selected.interest_summary || "Ainda não identificado pela Meell IA."}
+              </p>
+              <Label>Observações internas</Label>
+              <Textarea
+                rows={4}
+                defaultValue={selected.notes}
+                key={selected.id}
+                placeholder="Notas da equipe sobre esta cliente..."
+                onBlur={(e) => {
+                  if (e.target.value !== selected.notes)
+                    void updateConversation({ notes: e.target.value });
+                }}
+              />
+              <p className="text-[10px] text-muted-foreground">
+                Valor em negociação: R${" "}
+                {Number(selected.potential_value).toFixed(2).replace(".", ",")}
+              </p>
+            </div>
+
+            <div className="space-y-2 border-t pt-3">
+              <Label className="text-xs">Registrar venda concluída</Label>
+              <Input
+                id="sale-value"
+                type="number"
+                min={0}
+                step="0.01"
+                placeholder="Valor real da venda (R$)"
+              />
+              <Button
+                variant="brand"
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  const input = document.getElementById("sale-value") as HTMLInputElement | null;
+                  const value = Number(input?.value ?? 0);
+                  if (!Number.isFinite(value) || value <= 0) {
+                    toast.error("Informe um valor maior que zero.");
+                    return;
+                  }
+                  void updateConversation({
+                    sale_closed: true,
+                    sale_value: value,
+                    sale_closed_at: new Date().toISOString(),
+                    status: "finalizada",
+                    funnel_stage: "venda_concluida",
+                  }).then(() => {
+                    toast.success("Venda registrada no dashboard.");
+                    queryClient.invalidateQueries({ queryKey: ["dashboard", user.id] });
+                  });
+                }}
+              >
+                Confirmar venda
+              </Button>
+            </div>
+          </div>
+        </aside>
+      )}
+
+      <Dialog open={newOpen} onOpenChange={setNewOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nova conversa interna</DialogTitle>
+            <DialogDescription>
+              Cria uma conversa real no banco para testar o atendimento e a Meell IA. Não envia
+              mensagens externas.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Nome da cliente *</Label>
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Telefone (opcional)</Label>
+              <Input
+                inputMode="numeric"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setNewOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="brand"
+              disabled={createConversation.isPending}
+              onClick={() => createConversation.mutate()}
+            >
+              {createConversation.isPending && <Loader2 className="size-4 animate-spin" />} Criar
+              conversa
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function MessageContent({ message }: { message: MessageRow }) {
+  const url = message.signedUrl;
+  if (message.media_type === "image" && url) {
+    return (
+      <div className="space-y-1">
+        <img
+          src={url}
+          alt={message.media_name || "Imagem"}
+          className="max-h-64 rounded-lg object-cover"
+        />
+        {message.content && !message.content.startsWith("[") && (
+          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        )}
+      </div>
+    );
+  }
+  if (message.media_type === "video" && url) {
+    return (
+      <div className="space-y-1">
+        <video controls src={url} className="max-h-64 rounded-lg" />
+        {message.content && !message.content.startsWith("[") && (
+          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        )}
+      </div>
+    );
+  }
+  if (message.media_type === "audio" && url) {
+    return (
+      <div className="space-y-1">
+        <audio controls src={url} className="w-full max-w-[240px]" />
+        <p className="text-[11px] text-muted-foreground">{message.media_name || "Áudio"}</p>
+      </div>
+    );
+  }
+  if (message.media_type === "document" && url) {
+    return (
+      <div className="flex items-center gap-2">
+        <FileText className="size-4 shrink-0 text-primary" />
+        <a href={url} target="_blank" rel="noreferrer" className="truncate text-primary underline">
+          {message.media_name || "Documento"}
+        </a>
+      </div>
+    );
+  }
+  if (message.media_type === "link" && url) {
+    return (
+      <div className="space-y-1">
+        <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-1 text-xs text-primary underline"
+        >
+          <Link2 className="size-3" /> Abrir link
+        </a>
+      </div>
+    );
+  }
+  return (
+    <p className="whitespace-pre-wrap break-words">
+      {message.media_type !== "text" && message.media_url && (
+        <ImageIcon className="mr-1 inline size-3 text-muted-foreground" />
+      )}
+      {message.content}
+    </p>
+  );
+}

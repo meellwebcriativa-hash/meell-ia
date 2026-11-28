@@ -39,7 +39,8 @@ export const AI_PROVIDER_CATALOG: AIProviderOption[] = [
     name: "Motor Integrado Meell IA (GPT-6 Astra)",
     defaultModel: "openai/gpt-6-astra",
     status: "active",
-    description: "Ativo imediatamente no servidor seguro sem necessidade de gerenciar chaves externas.",
+    description:
+      "Ativo imediatamente no servidor seguro sem necessidade de gerenciar chaves externas.",
     secretEnvHint: "Gerenciado automaticamente",
   },
   {
